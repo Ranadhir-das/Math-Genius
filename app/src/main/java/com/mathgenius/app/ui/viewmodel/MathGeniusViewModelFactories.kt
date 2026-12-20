@@ -58,4 +58,15 @@ object MathGeniusViewModelFactories {
             )
         }
     }
+
+    fun scannerFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            ScannerViewModel(
+                preferencesRepository = container.preferencesRepository,
+                recognizer = container.offlineQuestionRecognizer,
+                mathematicsSolver = container.mathematicsSolver,
+                solutionRepository = container.solutionRepository
+            )
+        }
+    }
 }

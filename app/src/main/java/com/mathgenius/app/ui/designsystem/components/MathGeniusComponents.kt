@@ -275,7 +275,7 @@ fun SolutionHistoryCard(
                         )
                     }
                     Text(
-                        text = solution.solvingMode.displayLabel,
+                        text = "${solution.inputSource.displayLabel} • ${solution.solvingMode.displayLabel}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

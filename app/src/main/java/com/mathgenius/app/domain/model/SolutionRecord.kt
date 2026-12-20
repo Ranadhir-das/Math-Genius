@@ -1,6 +1,7 @@
 package com.mathgenius.app.domain.model
 
 import com.mathgenius.math.model.MathCategory
+import com.mathgenius.math.model.QuestionSource
 import com.mathgenius.math.model.SolvingMode
 
 /**
@@ -15,5 +16,6 @@ data class SolutionRecord(
     val mathematicsCategory: MathCategory,
     val solvingMode: SolvingMode,
     val createdAt: Long,
-    val isBookmarked: Boolean = false
+    val isBookmarked: Boolean = false,
+    val inputSource: QuestionSource = QuestionSource.TYPED
 )

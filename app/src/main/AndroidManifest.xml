@@ -1,11 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-        Phase 1 is strictly offline-first and requires NO runtime or network permissions.
-        Camera permission (Phase 3 OCR) and network state/internet (Phase 4 Online AI)
-        will be introduced only when those phases are implemented.
+        Phase 3 Offline Camera & Mathematical OCR:
+        - CAMERA permission is requested at runtime ONLY when entering the Scanner workflow.
+        - Camera hardware is marked optional so devices without a rear camera can still use
+          Gallery image import and Typed solving.
+        - INTERNET and ACCESS_NETWORK_STATE permissions from any transitive library telemetry
+          manifests are explicitly removed to guarantee strict offline-first operation.
     -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
 
     <application
         android:name=".MathGeniusApplication"

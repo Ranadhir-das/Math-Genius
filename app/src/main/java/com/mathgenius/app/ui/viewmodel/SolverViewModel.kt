@@ -15,6 +15,7 @@ import com.mathgenius.math.model.MathExpressionBuffer
 import com.mathgenius.math.model.MathExpressionInput
 import com.mathgenius.math.model.MathInputToken
 import com.mathgenius.math.model.MathProblemRequest
+import com.mathgenius.math.model.QuestionSource
 import com.mathgenius.math.model.SolveOutcome
 import com.mathgenius.math.model.SolveStatus
 import kotlinx.coroutines.CoroutineDispatcher
@@ -283,7 +284,8 @@ class SolverViewModel(
                     mathematicsCategory = outcome.category,
                     solvingMode = outcome.solvingMode,
                     createdAt = System.currentTimeMillis(),
-                    isBookmarked = false
+                    isBookmarked = false,
+                    inputSource = QuestionSource.TYPED
                 )
             )
         } catch (_: Exception) {

@@ -493,6 +493,109 @@ object MathGeniusIcons {
             }
         }
     }
+
+    val FlashOn: ImageVector by lazy {
+        icon("FlashOn") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(13f, 2.5f)
+                lineTo(5.5f, 13f)
+                horizontalLineTo(12f)
+                lineTo(11f, 21.5f)
+                lineTo(18.5f, 11f)
+                horizontalLineTo(12f)
+                close()
+            }
+        }
+    }
+
+    val FlashOff: ImageVector by lazy {
+        icon("FlashOff") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 4f)
+                lineTo(20f, 20f)
+                moveTo(13f, 3f)
+                lineTo(9.5f, 8f)
+                moveTo(14.5f, 11f)
+                horizontalLineTo(18.5f)
+                lineTo(15.5f, 15.2f)
+                moveTo(7.5f, 10.5f)
+                lineTo(5.5f, 13f)
+                horizontalLineTo(12f)
+                lineTo(11f, 21f)
+                lineTo(13.5f, 17.5f)
+            }
+        }
+    }
+
+    val Gallery: ImageVector by lazy {
+        icon("Gallery") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 5f)
+                horizontalLineTo(20f)
+                verticalLineTo(19f)
+                horizontalLineTo(4f)
+                close()
+                moveTo(9.5f, 9.5f)
+                arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 6.5f, 9.5f)
+                arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 9.5f, 9.5f)
+                moveTo(4.5f, 16.5f)
+                lineTo(9.5f, 12f)
+                lineTo(13.5f, 15.5f)
+                lineTo(16.5f, 13f)
+                lineTo(19.5f, 16.5f)
+            }
+        }
+    }
+
+    val RotateRight: ImageVector by lazy {
+        icon("RotateRight") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20f, 12f)
+                arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 16.5f, 5.4f)
+                moveTo(16.5f, 2.5f)
+                verticalLineTo(6.5f)
+                horizontalLineTo(12.5f)
+            }
+        }
+    }
+
+    val Crop: ImageVector by lazy {
+        icon("Crop") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7f, 3f)
+                verticalLineTo(17f)
+                horizontalLineTo(21f)
+                moveTo(3f, 7f)
+                horizontalLineTo(17f)
+                verticalLineTo(21f)
+            }
+        }
+    }
 }
 
 /**

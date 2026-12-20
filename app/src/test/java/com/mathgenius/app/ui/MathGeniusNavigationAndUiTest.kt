@@ -14,6 +14,8 @@ import com.mathgenius.app.di.AppContainer
 import com.mathgenius.app.domain.contract.ConnectivityMonitor
 import com.mathgenius.app.domain.contract.OfflineQuestionRecognizer
 import com.mathgenius.app.domain.contract.OnlineAIService
+import com.mathgenius.app.domain.contract.RecognitionImageInput
+import com.mathgenius.app.domain.contract.RecognitionOutcome
 import com.mathgenius.app.domain.model.AppLanguage
 import com.mathgenius.app.domain.model.SolutionRecord
 import com.mathgenius.app.domain.model.ThemePreference
@@ -59,9 +61,9 @@ class MathGeniusNavigationAndUiTest {
         composeRule.onNodeWithText("Scan Question").assertIsDisplayed()
         composeRule.onNodeWithText("Type Question").assertIsDisplayed()
 
-        // 2. Navigate to Scanner placeholder and return
+        // 2. Navigate to Scanner (permission fallback offers Gallery + Camera + Typed options) and return
         composeRule.onNodeWithText("Scan Question").performClick()
-        composeRule.onNodeWithText("Camera Scanner Placeholder").assertIsDisplayed()
+        composeRule.onNodeWithText("Import Photo from Gallery").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Navigate back").performClick()
         composeRule.onNodeWithText("Welcome back, learner").assertIsDisplayed()
 
@@ -187,7 +189,11 @@ class MathGeniusNavigationAndUiTest {
         }
 
         override val mathematicsSolver: MathematicsSolver = OfflineMathematicsSolver()
-        override val offlineQuestionRecognizer: OfflineQuestionRecognizer? = null
+        override val offlineQuestionRecognizer: OfflineQuestionRecognizer = object : OfflineQuestionRecognizer {
+            override suspend fun isModelReady(): Boolean = true
+            override suspend fun recognize(input: RecognitionImageInput): RecognitionOutcome =
+                RecognitionOutcome.NoMathDetected("Test stub")
+        }
         override val onlineAIService: OnlineAIService? = null
         override val connectivityMonitor: ConnectivityMonitor? = null
     }

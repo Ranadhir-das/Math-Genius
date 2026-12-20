@@ -2,6 +2,7 @@ package com.mathgenius.app.di
 
 import android.content.Context
 import com.mathgenius.app.data.local.AppDatabase
+import com.mathgenius.app.data.ocr.MlKitOfflineQuestionRecognizer
 import com.mathgenius.app.data.preferences.DataStorePreferencesRepository
 import com.mathgenius.app.data.preferences.mathGeniusPreferencesDataStore
 import com.mathgenius.app.data.repository.LocalSolutionRepository
@@ -17,16 +18,16 @@ import com.mathgenius.math.engine.OfflineMathematicsSolver
  * Lightweight manual dependency container.
  *
  * Keeps Gradle builds simple, APK size minimal, and cold-start overhead low on
- * 3GB/4GB RAM Android phones. Every repository and solver is lazily created and
- * cleanly replaceable via constructor injection in tests.
+ * 3GB/4GB RAM Android phones. Every repository, solver, and offline recognizer is
+ * lazily created and cleanly replaceable via constructor injection in tests.
  */
 interface AppContainer {
     val solutionRepository: SolutionRepository
     val preferencesRepository: PreferencesRepository
     val mathematicsSolver: MathematicsSolver
+    val offlineQuestionRecognizer: OfflineQuestionRecognizer
 
-    // Future phase slots (intentionally null in Phase 2; no fake implementations).
-    val offlineQuestionRecognizer: OfflineQuestionRecognizer?
+    // Future Phase 4 slots (intentionally null in Phase 3; no cloud AI or online APIs).
     val onlineAIService: OnlineAIService?
     val connectivityMonitor: ConnectivityMonitor?
 }
@@ -52,8 +53,10 @@ class DefaultAppContainer(
         OfflineMathematicsSolver()
     }
 
-    // Phase 3: Offline OCR Recognizer
-    override val offlineQuestionRecognizer: OfflineQuestionRecognizer? = null
+    // Phase 3: Bundled Offline ML Kit + Mathematical Spatial Post-Processor
+    override val offlineQuestionRecognizer: OfflineQuestionRecognizer by lazy {
+        MlKitOfflineQuestionRecognizer()
+    }
 
     // Phase 4: Optional Online AI & Connectivity Monitoring
     override val onlineAIService: OnlineAIService? = null

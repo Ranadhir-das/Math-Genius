@@ -170,13 +170,13 @@ fun SolutionDetailsScreen(
                             tone = StatusTone.PHASE_INFO
                         )
                         MathGeniusStatusIndicator(
+                            label = solution.inputSource.displayLabel,
+                            tone = StatusTone.NEUTRAL
+                        )
+                        MathGeniusStatusIndicator(
                             label = solution.solvingMode.displayLabel,
                             tone = StatusTone.OFFLINE_READY,
                             icon = MathGeniusIcons.OfflineReady
-                        )
-                        MathGeniusStatusIndicator(
-                            label = uiState.solveStatus.displayLabel,
-                            tone = StatusTone.NEUTRAL
                         )
                     }
 

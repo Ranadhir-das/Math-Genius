@@ -6,13 +6,15 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.mathgenius.app.domain.model.SolutionRecord
 import com.mathgenius.math.model.MathCategory
+import com.mathgenius.math.model.QuestionSource
 import com.mathgenius.math.model.SolvingMode
 
 /**
  * Room persistence entity representing a saved mathematics solution.
  *
- * Indexed on [createdAt] and [isBookmarked] so reverse-chronological history
- * and bookmarked queries remain fast even on low-end Android devices.
+ * Schema v2 adds [inputSource] (`input_source`, default `'typed'`) via non-destructive
+ * [AppDatabase.MIGRATION_1_2] so typed, camera-scanned, and gallery-imported questions
+ * are clearly distinguished in History and Solution Details.
  */
 @Entity(
     tableName = "solutions",
@@ -40,7 +42,9 @@ data class SolutionEntity(
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
     @ColumnInfo(name = "is_bookmarked")
-    val isBookmarked: Boolean = false
+    val isBookmarked: Boolean = false,
+    @ColumnInfo(name = "input_source", defaultValue = "typed")
+    val inputSource: String = QuestionSource.TYPED.storageKey
 )
 
 fun SolutionEntity.toDomain(): SolutionRecord = SolutionRecord(
@@ -52,7 +56,8 @@ fun SolutionEntity.toDomain(): SolutionRecord = SolutionRecord(
     mathematicsCategory = MathCategory.fromStorageKey(mathematicsCategory),
     solvingMode = SolvingMode.fromStorageKey(solvingMode),
     createdAt = createdAt,
-    isBookmarked = isBookmarked
+    isBookmarked = isBookmarked,
+    inputSource = QuestionSource.fromStorageKey(inputSource)
 )
 
 fun SolutionRecord.toEntity(): SolutionEntity = SolutionEntity(
@@ -64,5 +69,6 @@ fun SolutionRecord.toEntity(): SolutionEntity = SolutionEntity(
     mathematicsCategory = mathematicsCategory.storageKey,
     solvingMode = solvingMode.storageKey,
     createdAt = createdAt,
-    isBookmarked = isBookmarked
+    isBookmarked = isBookmarked,
+    inputSource = inputSource.storageKey
 )

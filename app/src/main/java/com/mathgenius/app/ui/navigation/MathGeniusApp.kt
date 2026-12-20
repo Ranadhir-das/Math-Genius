@@ -37,6 +37,7 @@ import com.mathgenius.app.ui.screens.solver.SolverScreen
 import com.mathgenius.app.ui.viewmodel.HistoryViewModel
 import com.mathgenius.app.ui.viewmodel.HomeViewModel
 import com.mathgenius.app.ui.viewmodel.MathGeniusViewModelFactories
+import com.mathgenius.app.ui.viewmodel.ScannerViewModel
 import com.mathgenius.app.ui.viewmodel.SettingsViewModel
 import com.mathgenius.app.ui.viewmodel.SolutionDetailsViewModel
 import com.mathgenius.app.ui.viewmodel.SolverViewModel
@@ -170,11 +171,45 @@ fun MathGeniusApp(
             }
 
             composable(route = MathGeniusRoutes.SCANNER) {
+                val scannerViewModel: ScannerViewModel = viewModel(
+                    factory = MathGeniusViewModelFactories.scannerFactory(container)
+                )
+                val uiState by scannerViewModel.uiState.collectAsStateWithLifecycle()
+
                 ScannerScreen(
+                    uiState = uiState,
+                    onPermissionResult = scannerViewModel::onPermissionResult,
+                    onCameraAvailabilityChanged = scannerViewModel::onCameraAvailabilityChanged,
+                    onToggleFlash = scannerViewModel::onToggleFlash,
+                    onCaptureStarted = scannerViewModel::onCaptureStarted,
+                    onImageAcquired = scannerViewModel::onImageAcquired,
+                    onCaptureError = scannerViewModel::onCaptureError,
+                    onUpdateCropRect = scannerViewModel::onUpdateCropRect,
+                    onRotateClockwise = scannerViewModel::onRotateClockwise,
+                    onRotateAndReRecognize = scannerViewModel::onRotateAndReRecognize,
+                    onReturnToCrop = scannerViewModel::onReturnToCrop,
+                    onRetake = scannerViewModel::onRetake,
+                    onRunRecognition = scannerViewModel::onRunRecognition,
+                    onSelectCandidateLine = scannerViewModel::onSelectCandidateLine,
+                    onApplySuggestion = scannerViewModel::onApplySuggestion,
+                    onTokenClick = scannerViewModel::onTokenClick,
+                    onExpressionValueChange = scannerViewModel::onExpressionValueChange,
+                    onBackspace = scannerViewModel::onBackspace,
+                    onClearExpression = scannerViewModel::onClearExpression,
+                    onMoveCursorLeft = scannerViewModel::onMoveCursorLeft,
+                    onMoveCursorRight = scannerViewModel::onMoveCursorRight,
+                    onToggleKeyboardMode = scannerViewModel::onToggleKeyboardMode,
+                    onConfirmAndSolve = scannerViewModel::onConfirmAndSolve,
+                    onDismissSolveFeedback = scannerViewModel::onDismissSolveFeedback,
                     onNavigateBack = { navController.popBackStack() },
                     onOpenSolver = {
                         navController.popBackStack()
                         navigateToTopLevel(MathGeniusRoutes.SOLVER_BASE)
+                    },
+                    onOpenSolutionDetails = { solutionId ->
+                        navController.navigate(MathGeniusRoutes.solutionDetailsRoute(solutionId)) {
+                            launchSingleTop = true
+                        }
                     }
                 )
             }
