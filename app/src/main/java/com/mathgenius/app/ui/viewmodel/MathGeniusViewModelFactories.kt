@@ -1,0 +1,61 @@
+package com.mathgenius.app.ui.viewmodel
+
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.mathgenius.app.di.AppContainer
+import com.mathgenius.math.model.MathCategory
+
+/**
+ * Explicit [ViewModelProvider.Factory] helpers backed by [AppContainer].
+ * Avoids reflection and annotation-processing overhead while remaining trivial to fake in tests.
+ */
+object MathGeniusViewModelFactories {
+
+    fun mainFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { MainViewModel(container.preferencesRepository) }
+    }
+
+    fun homeFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            HomeViewModel(
+                solutionRepository = container.solutionRepository,
+                preferencesRepository = container.preferencesRepository
+            )
+        }
+    }
+
+    fun solverFactory(
+        container: AppContainer,
+        initialCategory: MathCategory? = null
+    ): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            SolverViewModel(
+                preferencesRepository = container.preferencesRepository,
+                solutionRepository = container.solutionRepository,
+                mathematicsSolver = container.mathematicsSolver,
+                initialCategory = initialCategory
+            )
+        }
+    }
+
+    fun historyFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { HistoryViewModel(container.solutionRepository) }
+    }
+
+    fun settingsFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { SettingsViewModel(container.preferencesRepository) }
+    }
+
+    fun solutionDetailsFactory(
+        container: AppContainer,
+        solutionId: Long
+    ): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            SolutionDetailsViewModel(
+                solutionId = solutionId,
+                solutionRepository = container.solutionRepository
+            )
+        }
+    }
+}

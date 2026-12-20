@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized Sigma + Spark Educational Emblem -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M67,35H39L55,54L39,73H67"
+        android:strokeWidth="6.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Subtle geometric spark accent -->
+    <path
+        android:fillColor="#5CE1CE"
+        android:pathData="M74,30L76,35L81,37L76,39L74,44L72,39L67,37L72,35Z" />
+</vector>
