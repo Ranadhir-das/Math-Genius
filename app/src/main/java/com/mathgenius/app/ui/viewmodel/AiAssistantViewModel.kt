@@ -7,16 +7,22 @@ import com.mathgenius.app.domain.contract.AiExplanationType
 import com.mathgenius.app.domain.contract.EducationalExplanationResult
 import com.mathgenius.app.domain.contract.ExplainSolutionRequest
 import com.mathgenius.app.domain.contract.OnlineAiResult
+import com.mathgenius.app.domain.model.AppAvailabilitySnapshot
+import com.mathgenius.app.domain.orchestrator.AskAiOrchestratedOutcome
+import com.mathgenius.app.domain.orchestrator.IntelligentMathOrchestrator
 import com.mathgenius.app.domain.repository.AiTutorRepository
-import com.mathgenius.app.domain.repository.LocalVerificationOutcome
 import com.mathgenius.app.domain.repository.VerifiedQuestionUnderstanding
 import com.mathgenius.app.domain.repository.VerifiedWordProblem
+import com.mathgenius.math.model.SolveOutcome
 import com.mathgenius.math.model.VerificationStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -37,6 +43,16 @@ sealed interface AiAssistantResultState {
         val verified: VerifiedWordProblem,
         val editableExpression: String
     ) : AiAssistantResultState
+    data class SolvedLocallyFallback(
+        val solved: SolveOutcome.Solved,
+        val savedSolutionId: Long?,
+        val fallbackNotice: String
+    ) : AiAssistantResultState
+    data class UnsupportedOffline(
+        val title: String,
+        val message: String,
+        val canRetryOnline: Boolean
+    ) : AiAssistantResultState
     data class HintReady(
         val hint: EducationalExplanationResult
     ) : AiAssistantResultState
@@ -51,38 +67,63 @@ sealed interface AiAssistantResultState {
 data class AiAssistantUiState(
     val mode: AiQuestionMode = AiQuestionMode.NATURAL_QUESTION,
     val questionText: String = "",
-    val resultState: AiAssistantResultState = AiAssistantResultState.Idle
+    val resultState: AiAssistantResultState = AiAssistantResultState.Idle,
+    val availability: AppAvailabilitySnapshot = AppAvailabilitySnapshot()
 )
 
 /**
  * Coordinates natural-language math understanding, word-problem formulation, hints,
- * request cancellation, and authoritative local `:math-core` verification.
+ * request cancellation, live online/offline availability, and automatic local `:math-core` fallback.
  */
 class AiAssistantViewModel(
-    private val aiTutorRepository: AiTutorRepository
+    private val aiTutorRepository: AiTutorRepository,
+    private val orchestrator: IntelligentMathOrchestrator? = null
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AiAssistantUiState())
-    val uiState: StateFlow<AiAssistantUiState> = _uiState.asStateFlow()
+    private data class LocalState(
+        val mode: AiQuestionMode = AiQuestionMode.NATURAL_QUESTION,
+        val questionText: String = "",
+        val resultState: AiAssistantResultState = AiAssistantResultState.Idle
+    )
+
+    private val localState = MutableStateFlow(LocalState())
+    private val availabilityFlow = orchestrator?.availability
+        ?: flowOf(AppAvailabilitySnapshot())
+
+    val uiState: StateFlow<AiAssistantUiState> = combine(
+        localState,
+        availabilityFlow
+    ) { local, availability ->
+        AiAssistantUiState(
+            mode = local.mode,
+            questionText = local.questionText,
+            resultState = local.resultState,
+            availability = availability
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = AiAssistantUiState()
+    )
 
     private var activeJob: Job? = null
 
     fun onModeSelected(mode: AiQuestionMode) {
-        _uiState.update { it.copy(mode = mode) }
+        localState.update { it.copy(mode = mode) }
     }
 
     fun onQuestionTextChanged(text: String) {
-        _uiState.update { it.copy(questionText = text) }
+        localState.update { it.copy(questionText = text) }
     }
 
     fun onUseSamplePrompt(sample: String, mode: AiQuestionMode) {
-        _uiState.update { it.copy(mode = mode, questionText = sample, resultState = AiAssistantResultState.Idle) }
+        localState.update { it.copy(mode = mode, questionText = sample, resultState = AiAssistantResultState.Idle) }
     }
 
     fun onCancelRequest() {
         activeJob?.cancel()
         activeJob = null
-        _uiState.update { state ->
+        localState.update { state ->
             if (state.resultState is AiAssistantResultState.Loading) {
                 state.copy(resultState = AiAssistantResultState.Idle)
             } else {
@@ -92,14 +133,16 @@ class AiAssistantViewModel(
     }
 
     fun onDismissResult() {
-        _uiState.update { it.copy(resultState = AiAssistantResultState.Idle) }
+        localState.update { it.copy(resultState = AiAssistantResultState.Idle) }
     }
 
     fun onSubmitQuestion() {
-        val current = _uiState.value
+        val current = localState.value
+        if (current.resultState is AiAssistantResultState.Loading) return
+
         val trimmed = current.questionText.trim()
         if (trimmed.length < 2) {
-            _uiState.update {
+            localState.update {
                 it.copy(
                     resultState = AiAssistantResultState.Error(
                         title = "Enter a Question",
@@ -116,46 +159,22 @@ class AiAssistantViewModel(
             AiQuestionMode.NATURAL_QUESTION -> "Understanding question & verifying locally..."
             AiQuestionMode.WORD_PROBLEM -> "Extracting values, building equation & verifying locally..."
         }
-        _uiState.update { it.copy(resultState = AiAssistantResultState.Loading(loadingMsg)) }
+        localState.update { it.copy(resultState = AiAssistantResultState.Loading(loadingMsg)) }
 
         activeJob = viewModelScope.launch {
             try {
-                when (current.mode) {
-                    AiQuestionMode.NATURAL_QUESTION -> {
-                        when (val res = aiTutorRepository.understandAndVerifyQuestion(trimmed)) {
-                            is OnlineAiResult.Success -> {
-                                val expr = res.data.aiUnderstanding.structuredExpression.orEmpty()
-                                _uiState.update {
-                                    it.copy(
-                                        resultState = AiAssistantResultState.QuestionUnderstood(
-                                            verified = res.data,
-                                            editableExpression = expr
-                                        )
-                                    )
-                                }
-                            }
-                            else -> applyErrorResult(res)
-                        }
-                    }
-                    AiQuestionMode.WORD_PROBLEM -> {
-                        when (val res = aiTutorRepository.interpretAndVerifyWordProblem(trimmed)) {
-                            is OnlineAiResult.Success -> {
-                                val expr = res.data.aiInterpretation.formulatedExpression.orEmpty()
-                                _uiState.update {
-                                    it.copy(
-                                        resultState = AiAssistantResultState.WordProblemInterpreted(
-                                            verified = res.data,
-                                            editableExpression = expr
-                                        )
-                                    )
-                                }
-                            }
-                            else -> applyErrorResult(res)
-                        }
-                    }
+                val activeOrchestrator = orchestrator
+                if (activeOrchestrator != null) {
+                    val outcome = activeOrchestrator.processAskAiQuestion(
+                        questionText = trimmed,
+                        isWordProblem = current.mode == AiQuestionMode.WORD_PROBLEM
+                    )
+                    applyOrchestratedOutcome(outcome)
+                } else {
+                    submitDirectlyViaRepository(trimmed, current.mode)
                 }
             } catch (_: CancellationException) {
-                _uiState.update { state ->
+                localState.update { state ->
                     if (state.resultState is AiAssistantResultState.Loading) {
                         state.copy(resultState = AiAssistantResultState.Idle)
                     } else {
@@ -167,9 +186,10 @@ class AiAssistantViewModel(
     }
 
     fun onRequestHint() {
-        val trimmed = _uiState.value.questionText.trim()
+        if (localState.value.resultState is AiAssistantResultState.Loading) return
+        val trimmed = localState.value.questionText.trim()
         if (trimmed.length < 2) {
-            _uiState.update {
+            localState.update {
                 it.copy(
                     resultState = AiAssistantResultState.Error(
                         title = "Enter a Question",
@@ -182,36 +202,36 @@ class AiAssistantViewModel(
         }
 
         activeJob?.cancel()
-        _uiState.update {
+        localState.update {
             it.copy(resultState = AiAssistantResultState.Loading("Preparing a hint without spoiling the answer..."))
         }
 
         activeJob = viewModelScope.launch {
             try {
-                val res = aiTutorRepository.requestExplanation(
-                    ExplainSolutionRequest(
-                        question = trimmed,
-                        normalizedExpression = trimmed,
-                        finalAnswer = "",
-                        verificationStatus = VerificationStatus.UNABLE_TO_VERIFY,
-                        steps = emptyList(),
-                        requestType = AiExplanationType.GIVE_HINT
-                    )
+                val req = ExplainSolutionRequest(
+                    question = trimmed,
+                    normalizedExpression = trimmed,
+                    finalAnswer = "",
+                    verificationStatus = VerificationStatus.UNABLE_TO_VERIFY,
+                    steps = emptyList(),
+                    requestType = AiExplanationType.GIVE_HINT
                 )
+                val res = orchestrator?.requestAiExplanation(req)
+                    ?: aiTutorRepository.requestExplanation(req)
                 when (res) {
                     is OnlineAiResult.Success -> {
-                        _uiState.update { it.copy(resultState = AiAssistantResultState.HintReady(res.data)) }
+                        localState.update { it.copy(resultState = AiAssistantResultState.HintReady(res.data)) }
                     }
                     else -> applyErrorResult(res)
                 }
             } catch (_: CancellationException) {
-                _uiState.update { it.copy(resultState = AiAssistantResultState.Idle) }
+                localState.update { it.copy(resultState = AiAssistantResultState.Idle) }
             }
         }
     }
 
     fun onEditableExpressionChanged(updated: String) {
-        _uiState.update { state ->
+        localState.update { state ->
             when (val r = state.resultState) {
                 is AiAssistantResultState.QuestionUnderstood -> state.copy(
                     resultState = r.copy(editableExpression = updated)
@@ -224,24 +244,23 @@ class AiAssistantViewModel(
         }
     }
 
-    /**
-     * Runs the user-confirmed or edited expression through `:math-core` locally
-     * (never trusting an LLM's arithmetic).
-     */
     fun onVerifyConfirmedExpressionLocally() {
-        val current = _uiState.value
+        val current = localState.value
         val expression = when (val r = current.resultState) {
             is AiAssistantResultState.QuestionUnderstood -> r.editableExpression
             is AiAssistantResultState.WordProblemInterpreted -> r.editableExpression
             else -> return
         }
         viewModelScope.launch {
-            val localOutcome = aiTutorRepository.verifyConfirmedExpressionLocally(
+            val localOutcome = orchestrator?.verifyConfirmedExpressionLocally(
+                originalQuestion = current.questionText,
+                confirmedExpression = expression
+            ) ?: aiTutorRepository.verifyConfirmedExpressionLocally(
                 originalQuestion = current.questionText,
                 confirmedExpression = expression,
                 saveToHistory = true
             )
-            _uiState.update { state ->
+            localState.update { state ->
                 when (val r = state.resultState) {
                     is AiAssistantResultState.QuestionUnderstood -> state.copy(
                         resultState = r.copy(
@@ -254,6 +273,72 @@ class AiAssistantViewModel(
                         )
                     )
                     else -> state
+                }
+            }
+        }
+    }
+
+    private fun applyOrchestratedOutcome(outcome: AskAiOrchestratedOutcome) {
+        val next = when (outcome) {
+            is AskAiOrchestratedOutcome.QuestionUnderstood -> AiAssistantResultState.QuestionUnderstood(
+                verified = outcome.verified,
+                editableExpression = outcome.verified.aiUnderstanding.structuredExpression.orEmpty()
+            )
+            is AskAiOrchestratedOutcome.WordProblemInterpreted -> AiAssistantResultState.WordProblemInterpreted(
+                verified = outcome.verified,
+                editableExpression = outcome.verified.aiInterpretation.formulatedExpression.orEmpty()
+            )
+            is AskAiOrchestratedOutcome.SolvedLocallyFallback -> AiAssistantResultState.SolvedLocallyFallback(
+                solved = outcome.solved,
+                savedSolutionId = outcome.savedSolutionId,
+                fallbackNotice = outcome.fallbackNotice
+            )
+            is AskAiOrchestratedOutcome.UnsupportedOfflineRequiresOnline -> AiAssistantResultState.UnsupportedOffline(
+                title = outcome.title,
+                message = outcome.message,
+                canRetryOnline = outcome.canRetryOnline
+            )
+            is AskAiOrchestratedOutcome.OnlineError -> AiAssistantResultState.Error(
+                title = outcome.title,
+                message = outcome.message,
+                canRetry = outcome.canRetry
+            )
+        }
+        localState.update { it.copy(resultState = next) }
+    }
+
+    private suspend fun submitDirectlyViaRepository(trimmed: String, mode: AiQuestionMode) {
+        when (mode) {
+            AiQuestionMode.NATURAL_QUESTION -> {
+                when (val res = aiTutorRepository.understandAndVerifyQuestion(trimmed)) {
+                    is OnlineAiResult.Success -> {
+                        val expr = res.data.aiUnderstanding.structuredExpression.orEmpty()
+                        localState.update {
+                            it.copy(
+                                resultState = AiAssistantResultState.QuestionUnderstood(
+                                    verified = res.data,
+                                    editableExpression = expr
+                                )
+                            )
+                        }
+                    }
+                    else -> applyErrorResult(res)
+                }
+            }
+            AiQuestionMode.WORD_PROBLEM -> {
+                when (val res = aiTutorRepository.interpretAndVerifyWordProblem(trimmed)) {
+                    is OnlineAiResult.Success -> {
+                        val expr = res.data.aiInterpretation.formulatedExpression.orEmpty()
+                        localState.update {
+                            it.copy(
+                                resultState = AiAssistantResultState.WordProblemInterpreted(
+                                    verified = res.data,
+                                    editableExpression = expr
+                                )
+                            )
+                        }
+                    }
+                    else -> applyErrorResult(res)
                 }
             }
         }
@@ -289,6 +374,6 @@ class AiAssistantViewModel(
             is OnlineAiResult.Cancelled -> AiAssistantResultState.Idle
             is OnlineAiResult.Success -> return
         }
-        _uiState.update { it.copy(resultState = errorState) }
+        localState.update { it.copy(resultState = errorState) }
     }
 }

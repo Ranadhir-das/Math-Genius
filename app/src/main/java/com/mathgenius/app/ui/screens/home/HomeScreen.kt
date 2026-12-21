@@ -40,6 +40,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mathgenius.app.R
+import com.mathgenius.app.domain.model.AppAvailabilitySnapshot
+import com.mathgenius.app.ui.designsystem.components.AppAvailabilityBadge
 import com.mathgenius.app.ui.designsystem.components.MathCategoryCard
 import com.mathgenius.app.ui.designsystem.components.MathGeniusEmptyState
 import com.mathgenius.app.ui.designsystem.components.MathGeniusLoadingIndicator
@@ -86,6 +88,7 @@ fun HomeScreen(
 
             item(key = "hero", contentType = "hero") {
                 WelcomeActionHero(
+                    availability = uiState.availability,
                     onScanQuestionClick = onScanQuestionClick,
                     onTypeQuestionClick = onTypeQuestionClick
                 )
@@ -240,6 +243,7 @@ private fun HomeTopHeader(
 
 @Composable
 private fun WelcomeActionHero(
+    availability: AppAvailabilitySnapshot,
     onScanQuestionClick: () -> Unit,
     onTypeQuestionClick: () -> Unit
 ) {
@@ -258,11 +262,7 @@ private fun WelcomeActionHero(
         Column(
             verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.md)
         ) {
-            MathGeniusStatusIndicator(
-                label = "Offline-First • No Sign-In Needed",
-                tone = StatusTone.OFFLINE_READY,
-                icon = MathGeniusIcons.OfflineReady
-            )
+            AppAvailabilityBadge(availability = availability)
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(

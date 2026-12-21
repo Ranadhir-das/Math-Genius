@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mathgenius.app.ui.designsystem.components.AppAvailabilityBadge
 import com.mathgenius.app.ui.designsystem.components.MathExpressionInputField
 import com.mathgenius.app.ui.designsystem.components.MathGeniusLoadingIndicator
 import com.mathgenius.app.ui.designsystem.components.MathGeniusPrimaryButton
@@ -103,10 +104,9 @@ fun SolverScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            MathGeniusStatusIndicator(
-                label = "Offline Engine",
-                tone = StatusTone.OFFLINE_READY,
-                icon = MathGeniusIcons.OfflineReady
+            AppAvailabilityBadge(
+                availability = uiState.availability,
+                compact = true
             )
         }
 
@@ -372,6 +372,22 @@ private fun SolverFeedbackSection(
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary
                     )
+
+                    feedback.fallbackNotice?.let { notice ->
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extended.infoBadgeContent
+                        )
+                    }
+
+                    feedback.aiExplanation?.takeIf { it.isNotBlank() }?.let { explanation ->
+                        Text(
+                            text = explanation,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
                     if (outcome.alternateForms.isNotEmpty()) {
                         Text(

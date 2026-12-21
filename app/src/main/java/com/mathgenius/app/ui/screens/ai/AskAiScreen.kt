@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mathgenius.app.domain.contract.AiGivenValue
 import com.mathgenius.app.domain.repository.LocalVerificationOutcome
+import com.mathgenius.app.ui.designsystem.components.AppAvailabilityBadge
 import com.mathgenius.app.ui.designsystem.components.MathGeniusLoadingIndicator
 import com.mathgenius.app.ui.designsystem.components.MathGeniusPrimaryButton
 import com.mathgenius.app.ui.designsystem.components.MathGeniusSecondaryButton
@@ -85,9 +86,9 @@ fun AskAiScreen(
                     }
                 },
                 actions = {
-                    MathGeniusStatusIndicator(
-                        label = "Online AI + Local Verify",
-                        tone = StatusTone.PHASE_INFO,
+                    AppAvailabilityBadge(
+                        availability = uiState.availability,
+                        compact = true,
                         modifier = Modifier.padding(end = MathGeniusSpacing.sm)
                     )
                 },
@@ -105,6 +106,37 @@ fun AskAiScreen(
                 .padding(horizontal = MathGeniusSpacing.md, vertical = MathGeniusSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.md)
         ) {
+            // Live Connectivity & Solving Mode Banner
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = extended.cardSurface,
+                border = BorderStroke(1.dp, extended.cardBorder)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppAvailabilityBadge(availability = uiState.availability)
+                        Text(
+                            text = "Mode: ${uiState.availability.solvingModePreference.shortLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = uiState.availability.detailMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             // Mode Switcher
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -273,6 +305,115 @@ fun AskAiScreen(
                                 }
                                 MathGeniusSecondaryButton(
                                     text = "Solve Offline Instead",
+                                    onClick = onOpenOfflineSolver,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is AiAssistantResultState.SolvedLocallyFallback -> {
+                    val solved = result.solved
+                    val tone = when (solved.verification.status) {
+                        VerificationStatus.VERIFIED -> StatusTone.OFFLINE_READY
+                        VerificationStatus.APPROXIMATELY_VERIFIED -> StatusTone.PHASE_INFO
+                        VerificationStatus.NOT_VERIFIED,
+                        VerificationStatus.UNABLE_TO_VERIFY -> StatusTone.WARNING
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = extended.cardSurface,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(MathGeniusSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MathGeniusStatusIndicator(
+                                    label = solved.verification.status.displayLabel,
+                                    tone = tone,
+                                    icon = if (solved.verification.status == VerificationStatus.VERIFIED) {
+                                        MathGeniusIcons.Check
+                                    } else {
+                                        MathGeniusIcons.Info
+                                    }
+                                )
+                                MathGeniusStatusIndicator(
+                                    label = "Offline Fallback",
+                                    tone = StatusTone.PHASE_INFO
+                                )
+                            }
+                            Text(
+                                text = result.fallbackNotice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = solved.finalAnswer,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "${solved.verification.method}: ${solved.verification.details}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            result.savedSolutionId?.let { id ->
+                                MathGeniusPrimaryButton(
+                                    text = "View Step-by-Step Solution (${solved.steps.size})",
+                                    onClick = { onOpenSolutionDetails(id) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is AiAssistantResultState.UnsupportedOffline -> {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = extended.warningBadgeContainer.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, extended.warningBadgeContent.copy(alpha = 0.35f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(MathGeniusSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.sm)
+                        ) {
+                            MathGeniusStatusIndicator(
+                                label = "Online Assistance Required",
+                                tone = StatusTone.WARNING,
+                                icon = MathGeniusIcons.Info
+                            )
+                            Text(
+                                text = result.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = result.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs)
+                            ) {
+                                if (result.canRetryOnline) {
+                                    MathGeniusPrimaryButton(
+                                        text = "Retry Online",
+                                        onClick = onSubmitQuestion,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                MathGeniusSecondaryButton(
+                                    text = "Open Offline Solver",
                                     onClick = onOpenOfflineSolver,
                                     modifier = Modifier.weight(1f)
                                 )

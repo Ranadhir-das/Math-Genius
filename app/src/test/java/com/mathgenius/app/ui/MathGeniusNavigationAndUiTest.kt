@@ -10,16 +10,21 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mathgenius.app.data.network.BackendReachabilityManager
+import com.mathgenius.app.data.network.DefaultBackendReachabilityManager
 import com.mathgenius.app.di.AppContainer
 import com.mathgenius.app.domain.contract.ConnectivityMonitor
+import com.mathgenius.app.domain.contract.ConnectivityStatus
 import com.mathgenius.app.domain.contract.OfflineQuestionRecognizer
 import com.mathgenius.app.domain.contract.OnlineAIService
 import com.mathgenius.app.domain.contract.RecognitionImageInput
 import com.mathgenius.app.domain.contract.RecognitionOutcome
 import com.mathgenius.app.domain.model.AppLanguage
 import com.mathgenius.app.domain.model.SolutionRecord
+import com.mathgenius.app.domain.model.SolvingModePreference
 import com.mathgenius.app.domain.model.ThemePreference
 import com.mathgenius.app.domain.model.UserPreferences
+import com.mathgenius.app.domain.orchestrator.IntelligentMathOrchestrator
 import com.mathgenius.app.domain.repository.AiTutorRepository
 import com.mathgenius.app.domain.repository.PreferencesRepository
 import com.mathgenius.app.domain.repository.SolutionRepository
@@ -187,6 +192,9 @@ class MathGeniusNavigationAndUiTest {
             override suspend fun setShowCategoryDescriptions(show: Boolean) {
                 prefsFlow.value = prefsFlow.value.copy(showCategoryDescriptions = show)
             }
+            override suspend fun setSolvingModePreference(mode: SolvingModePreference) {
+                prefsFlow.value = prefsFlow.value.copy(solvingModePreference = mode)
+            }
         }
 
         override val mathematicsSolver: MathematicsSolver = OfflineMathematicsSolver()
@@ -203,6 +211,27 @@ class MathGeniusNavigationAndUiTest {
                 solutionRepository = solutionRepository
             )
         }
-        override val connectivityMonitor: ConnectivityMonitor? = null
+        override val connectivityMonitor: ConnectivityMonitor = object : ConnectivityMonitor {
+            override val connectivityStatus: Flow<ConnectivityStatus> = MutableStateFlow(ConnectivityStatus.OFFLINE)
+            override suspend fun currentStatus(): ConnectivityStatus = ConnectivityStatus.OFFLINE
+        }
+        override val backendReachabilityManager: BackendReachabilityManager by lazy {
+            DefaultBackendReachabilityManager(
+                connectivityMonitor = connectivityMonitor,
+                preferencesRepository = preferencesRepository,
+                onlineAiService = onlineAIService,
+                effectiveBaseUrlProvider = { it }
+            )
+        }
+        override val intelligentMathOrchestrator: IntelligentMathOrchestrator by lazy {
+            IntelligentMathOrchestrator(
+                preferencesRepository = preferencesRepository,
+                connectivityMonitor = connectivityMonitor,
+                reachabilityManager = backendReachabilityManager,
+                mathematicsSolver = mathematicsSolver,
+                aiTutorRepository = aiTutorRepository,
+                solutionRepository = solutionRepository
+            )
+        }
     }
 }

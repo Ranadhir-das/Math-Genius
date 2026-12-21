@@ -12,7 +12,9 @@ import com.mathgenius.app.domain.contract.OnlineAiResult
 import com.mathgenius.app.domain.contract.RecognitionImageInput
 import com.mathgenius.app.domain.contract.RecognitionOutcome
 import com.mathgenius.app.domain.contract.RecognizedQuestion
+import com.mathgenius.app.domain.model.AppAvailabilitySnapshot
 import com.mathgenius.app.domain.model.SolutionRecord
+import com.mathgenius.app.domain.orchestrator.IntelligentMathOrchestrator
 import com.mathgenius.app.domain.repository.AiTutorRepository
 import com.mathgenius.app.domain.repository.PreferencesRepository
 import com.mathgenius.app.domain.repository.SolutionRepository
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -113,7 +116,8 @@ data class ScannerUiState(
     val solveFeedback: SolverFeedback = SolverFeedback.None,
     val ocrAiState: OcrAiAssistState = OcrAiAssistState.Idle,
     val hapticFeedbackEnabled: Boolean = true,
-    val captureErrorMessage: String? = null
+    val captureErrorMessage: String? = null,
+    val availability: AppAvailabilitySnapshot = AppAvailabilitySnapshot()
 )
 
 /**
@@ -130,18 +134,25 @@ class ScannerViewModel(
     private val mathematicsSolver: MathematicsSolver,
     private val solutionRepository: SolutionRepository,
     private val aiTutorRepository: AiTutorRepository? = null,
+    private val orchestrator: IntelligentMathOrchestrator? = null,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(ScannerUiState())
     private var ocrAiJob: Job? = null
+    private val availabilityFlow = orchestrator?.availability
+        ?: flowOf(AppAvailabilitySnapshot())
 
     val uiState: StateFlow<ScannerUiState> = combine(
         localState,
-        preferencesRepository.userPreferences
-    ) { state, prefs ->
-        state.copy(hapticFeedbackEnabled = prefs.hapticFeedbackEnabled)
+        preferencesRepository.userPreferences,
+        availabilityFlow
+    ) { state, prefs, availability ->
+        state.copy(
+            hapticFeedbackEnabled = prefs.hapticFeedbackEnabled,
+            availability = availability
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
@@ -423,9 +434,11 @@ class ScannerViewModel(
      */
     fun onRequestAiOcrInterpretation() {
         val current = localState.value
+        if (current.ocrAiState is OcrAiAssistState.Loading) return
         val recognized = current.recognizedQuestion ?: return
         val repo = aiTutorRepository
-        if (repo == null) {
+        val activeOrchestrator = orchestrator
+        if (repo == null && activeOrchestrator == null) {
             localState.update {
                 it.copy(
                     ocrAiState = OcrAiAssistState.Error(
@@ -443,13 +456,13 @@ class ScannerViewModel(
 
         ocrAiJob = viewModelScope.launch {
             try {
-                val res = repo.interpretOcrText(
-                    InterpretOcrRequest(
-                        recognizedText = textToInterpret,
-                        candidateLines = recognized.ocrResult.candidateLines,
-                        ocrWarnings = recognized.ocrResult.warnings.map { it.message }
-                    )
+                val request = InterpretOcrRequest(
+                    recognizedText = textToInterpret,
+                    candidateLines = recognized.ocrResult.candidateLines,
+                    ocrWarnings = recognized.ocrResult.warnings.map { it.message }
                 )
+                val res = activeOrchestrator?.requestAiOcrInterpretation(request)
+                    ?: repo!!.interpretOcrText(request)
                 val next = when (res) {
                     is OnlineAiResult.Success -> OcrAiAssistState.Proposed(res.data)
                     is OnlineAiResult.NotConfigured -> OcrAiAssistState.Error(res.message)

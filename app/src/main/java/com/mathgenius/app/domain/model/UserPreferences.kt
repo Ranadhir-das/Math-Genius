@@ -54,6 +54,41 @@ enum class AppLanguage(
 }
 
 /**
+ * User-configurable online/offline solving strategy stored in Preferences DataStore (Phase 5).
+ */
+enum class SolvingModePreference(
+    val storageKey: String,
+    val label: String,
+    val shortLabel: String,
+    val description: String
+) {
+    AUTOMATIC(
+        storageKey = "automatic",
+        label = "Automatic",
+        shortLabel = "Auto",
+        description = "Selects the best strategy and falls back offline automatically"
+    ),
+    OFFLINE_ONLY(
+        storageKey = "offline_only",
+        label = "Offline Only",
+        shortLabel = "Offline Only",
+        description = "Always solves locally and never sends questions to the backend"
+    ),
+    ONLINE_PREFERRED(
+        storageKey = "online_preferred",
+        label = "Online Preferred",
+        shortLabel = "Online Pref",
+        description = "Tries cloud AI first when reachable, then falls back to local solving"
+    );
+
+    companion object {
+        fun fromStorageKey(key: String?): SolvingModePreference {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: AUTOMATIC
+        }
+    }
+}
+
+/**
  * Lightweight user preferences stored offline via Preferences DataStore.
  */
 data class UserPreferences(
@@ -62,5 +97,6 @@ data class UserPreferences(
     val hapticFeedbackEnabled: Boolean = true,
     val compactKeypadLayout: Boolean = false,
     val showCategoryDescriptions: Boolean = true,
-    val aiBackendBaseUrl: String = ""
+    val aiBackendBaseUrl: String = "",
+    val solvingModePreference: SolvingModePreference = SolvingModePreference.AUTOMATIC
 )

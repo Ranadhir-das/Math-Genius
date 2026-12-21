@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.mathgenius.app.domain.model.AppLanguage
+import com.mathgenius.app.domain.model.SolvingModePreference
 import com.mathgenius.app.domain.model.ThemePreference
 import com.mathgenius.app.domain.model.UserPreferences
 import com.mathgenius.app.domain.repository.PreferencesRepository
@@ -38,6 +39,7 @@ class DataStorePreferencesRepository(
         val COMPACT_KEYPAD = booleanPreferencesKey("compact_keypad_layout")
         val SHOW_CATEGORY_DESCRIPTIONS = booleanPreferencesKey("show_category_descriptions")
         val AI_BACKEND_BASE_URL = stringPreferencesKey("ai_backend_base_url")
+        val SOLVING_MODE_PREFERENCE = stringPreferencesKey("solving_mode_preference")
     }
 
     override val userPreferences: Flow<UserPreferences> = dataStore.data
@@ -55,7 +57,10 @@ class DataStorePreferencesRepository(
                 hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
                 compactKeypadLayout = prefs[Keys.COMPACT_KEYPAD] ?: false,
                 showCategoryDescriptions = prefs[Keys.SHOW_CATEGORY_DESCRIPTIONS] ?: true,
-                aiBackendBaseUrl = prefs[Keys.AI_BACKEND_BASE_URL].orEmpty()
+                aiBackendBaseUrl = prefs[Keys.AI_BACKEND_BASE_URL].orEmpty(),
+                solvingModePreference = SolvingModePreference.fromStorageKey(
+                    prefs[Keys.SOLVING_MODE_PREFERENCE]
+                )
             )
         }
 
@@ -92,6 +97,12 @@ class DataStorePreferencesRepository(
     override suspend fun setAiBackendBaseUrl(url: String) {
         dataStore.edit { prefs ->
             prefs[Keys.AI_BACKEND_BASE_URL] = url.trim()
+        }
+    }
+
+    override suspend fun setSolvingModePreference(mode: SolvingModePreference) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SOLVING_MODE_PREFERENCE] = mode.storageKey
         }
     }
 }

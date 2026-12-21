@@ -1,23 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
         Math Genius Permissions:
         - CAMERA (Phase 3): requested at runtime ONLY when entering the Scanner workflow.
-        - INTERNET (Phase 4): used strictly for explicit Online AI requests to the Math Genius
-          Django backend. Offline math solving & bundled OCR continue working without internet.
-        - No storage permissions (Android Photo Picker is used) and no raw camera uploads.
+        - INTERNET (Phase 4): used strictly for explicit/automatic online AI requests to the
+          Math Genius Django backend (never used in Offline Only mode).
+        - ACCESS_NETWORK_STATE (Phase 5): used strictly by ConnectivityManager NetworkCallback
+          to observe Wi-Fi / mobile / airplane mode state reactively without location permissions.
+        - Zero location, storage, background service, or account permissions.
     -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
-
-    <uses-permission
-        android:name="android.permission.ACCESS_NETWORK_STATE"
-        tools:node="remove" />
 
     <application
         android:name=".MathGeniusApplication"

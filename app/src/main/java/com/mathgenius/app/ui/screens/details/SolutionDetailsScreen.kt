@@ -44,6 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mathgenius.app.domain.contract.AiExplanationType
+import com.mathgenius.app.domain.model.AppAvailabilitySnapshot
+import com.mathgenius.app.ui.designsystem.components.AppAvailabilityBadge
 import com.mathgenius.app.ui.designsystem.components.MathGeniusEmptyState
 import com.mathgenius.app.ui.designsystem.components.MathGeniusLoadingIndicator
 import com.mathgenius.app.ui.designsystem.components.MathGeniusPrimaryButton
@@ -52,7 +55,6 @@ import com.mathgenius.app.ui.designsystem.components.MathGeniusStatusIndicator
 import com.mathgenius.app.ui.designsystem.components.StatusTone
 import com.mathgenius.app.ui.designsystem.icons.MathGeniusIcons
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusSpacing
-import com.mathgenius.app.domain.contract.AiExplanationType
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusThemeTokens
 import com.mathgenius.app.ui.viewmodel.AiExplanationPanelState
 import com.mathgenius.app.ui.viewmodel.SolutionDetailsUiState
@@ -296,9 +298,10 @@ fun SolutionDetailsScreen(
                         }
                     }
 
-                    // Phase 4: Optional AI Educational Explanations (never overrides deterministic answer)
+                    // Phase 4 & 5: Optional AI Educational Explanations (honors Solving Mode & live availability)
                     AiEducationalTutorCard(
                         aiState = uiState.aiExplanationState,
+                        availability = uiState.availability,
                         activeStepNumber = uiState.activeStep?.stepNumber,
                         showMistakeInput = uiState.showMistakeInput,
                         studentAttemptInput = uiState.studentAttemptInput,
@@ -320,6 +323,7 @@ fun SolutionDetailsScreen(
 @Composable
 private fun AiEducationalTutorCard(
     aiState: AiExplanationPanelState,
+    availability: AppAvailabilitySnapshot,
     activeStepNumber: Int?,
     showMistakeInput: Boolean,
     studentAttemptInput: String,
@@ -352,9 +356,9 @@ private fun AiEducationalTutorCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                MathGeniusStatusIndicator(
-                    label = "Optional Online AI",
-                    tone = StatusTone.PHASE_INFO
+                AppAvailabilityBadge(
+                    availability = availability,
+                    compact = true
                 )
             }
 

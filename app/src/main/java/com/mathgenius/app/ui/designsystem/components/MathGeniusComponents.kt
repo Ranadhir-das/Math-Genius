@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mathgenius.app.domain.model.AppAvailabilitySnapshot
+import com.mathgenius.app.domain.model.AvailabilityPhase
 import com.mathgenius.app.domain.model.SolutionRecord
 import com.mathgenius.app.ui.designsystem.icons.MathGeniusIcons
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusSpacing
@@ -548,6 +550,34 @@ fun MathGeniusStatusIndicator(
             )
         }
     }
+}
+
+/**
+ * Compact live status pill communicating online/offline AI availability and local readiness.
+ */
+@Composable
+fun AppAvailabilityBadge(
+    availability: AppAvailabilitySnapshot,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val (tone, icon) = when (availability.phase) {
+        AvailabilityPhase.ONLINE_AI_AVAILABLE -> StatusTone.OFFLINE_READY to MathGeniusIcons.Sparkles
+        AvailabilityPhase.OFFLINE_LOCAL_ACTIVE -> StatusTone.OFFLINE_READY to MathGeniusIcons.OfflineReady
+        AvailabilityPhase.CONNECTING -> StatusTone.PHASE_INFO to MathGeniusIcons.Info
+        AvailabilityPhase.AI_UNAVAILABLE_LOCAL_READY -> StatusTone.WARNING to MathGeniusIcons.OfflineReady
+    }
+    val label = if (compact) {
+        availability.phase.shortLabel
+    } else {
+        availability.phase.bannerLabel
+    }
+    MathGeniusStatusIndicator(
+        label = label,
+        tone = tone,
+        icon = icon,
+        modifier = modifier
+    )
 }
 
 private fun formatTimestamp(epochMillis: Long): String {

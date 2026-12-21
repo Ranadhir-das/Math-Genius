@@ -303,6 +303,7 @@ fun MathGeniusApp(
                     onHapticFeedbackChanged = settingsViewModel::onHapticFeedbackChanged,
                     onCompactKeypadChanged = settingsViewModel::onCompactKeypadChanged,
                     onShowCategoryDescriptionsChanged = settingsViewModel::onShowCategoryDescriptionsChanged,
+                    onSolvingModeSelected = settingsViewModel::onSolvingModeSelected,
                     onSaveAiBackendUrl = settingsViewModel::onSaveAiBackendUrl,
                     onTestBackendConnection = settingsViewModel::onTestBackendConnection
                 )

@@ -1,6 +1,7 @@
 package com.mathgenius.app.domain.repository
 
 import com.mathgenius.app.domain.model.AppLanguage
+import com.mathgenius.app.domain.model.SolvingModePreference
 import com.mathgenius.app.domain.model.ThemePreference
 import com.mathgenius.app.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
@@ -17,4 +18,5 @@ interface PreferencesRepository {
     suspend fun setCompactKeypadLayout(enabled: Boolean)
     suspend fun setShowCategoryDescriptions(show: Boolean)
     suspend fun setAiBackendBaseUrl(url: String) {}
+    suspend fun setSolvingModePreference(mode: SolvingModePreference) {}
 }

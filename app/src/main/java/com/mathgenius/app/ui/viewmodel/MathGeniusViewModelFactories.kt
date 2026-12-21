@@ -20,7 +20,8 @@ object MathGeniusViewModelFactories {
         initializer {
             HomeViewModel(
                 solutionRepository = container.solutionRepository,
-                preferencesRepository = container.preferencesRepository
+                preferencesRepository = container.preferencesRepository,
+                reachabilityManager = container.backendReachabilityManager
             )
         }
     }
@@ -34,7 +35,8 @@ object MathGeniusViewModelFactories {
                 preferencesRepository = container.preferencesRepository,
                 solutionRepository = container.solutionRepository,
                 mathematicsSolver = container.mathematicsSolver,
-                initialCategory = initialCategory
+                initialCategory = initialCategory,
+                orchestrator = container.intelligentMathOrchestrator
             )
         }
     }
@@ -47,7 +49,8 @@ object MathGeniusViewModelFactories {
         initializer {
             SettingsViewModel(
                 preferencesRepository = container.preferencesRepository,
-                aiTutorRepository = container.aiTutorRepository
+                aiTutorRepository = container.aiTutorRepository,
+                reachabilityManager = container.backendReachabilityManager
             )
         }
     }
@@ -60,7 +63,8 @@ object MathGeniusViewModelFactories {
             SolutionDetailsViewModel(
                 solutionId = solutionId,
                 solutionRepository = container.solutionRepository,
-                aiTutorRepository = container.aiTutorRepository
+                aiTutorRepository = container.aiTutorRepository,
+                orchestrator = container.intelligentMathOrchestrator
             )
         }
     }
@@ -72,7 +76,8 @@ object MathGeniusViewModelFactories {
                 recognizer = container.offlineQuestionRecognizer,
                 mathematicsSolver = container.mathematicsSolver,
                 solutionRepository = container.solutionRepository,
-                aiTutorRepository = container.aiTutorRepository
+                aiTutorRepository = container.aiTutorRepository,
+                orchestrator = container.intelligentMathOrchestrator
             )
         }
     }
@@ -80,7 +85,8 @@ object MathGeniusViewModelFactories {
     fun aiAssistantFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
         initializer {
             AiAssistantViewModel(
-                aiTutorRepository = container.aiTutorRepository
+                aiTutorRepository = container.aiTutorRepository,
+                orchestrator = container.intelligentMathOrchestrator
             )
         }
     }

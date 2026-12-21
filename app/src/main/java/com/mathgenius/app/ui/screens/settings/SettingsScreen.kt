@@ -39,7 +39,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.mathgenius.app.BuildConfig
 import com.mathgenius.app.domain.model.AppLanguage
+import com.mathgenius.app.domain.model.SolvingModePreference
 import com.mathgenius.app.domain.model.ThemePreference
+import com.mathgenius.app.ui.designsystem.components.AppAvailabilityBadge
 import com.mathgenius.app.ui.designsystem.components.MathGeniusPrimaryButton
 import com.mathgenius.app.ui.designsystem.components.MathGeniusSecondaryButton
 import com.mathgenius.app.ui.designsystem.components.MathGeniusStatusIndicator
@@ -61,6 +63,7 @@ fun SettingsScreen(
     onCompactKeypadChanged: (Boolean) -> Unit,
     onShowCategoryDescriptionsChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onSolvingModeSelected: (SolvingModePreference) -> Unit = {},
     onSaveAiBackendUrl: (String) -> Unit = {},
     onTestBackendConnection: () -> Unit = {}
 ) {
@@ -194,6 +197,47 @@ fun SettingsScreen(
                     checked = prefs.showCategoryDescriptions,
                     onCheckedChange = onShowCategoryDescriptionsChanged
                 )
+            }
+
+            SettingsSectionCard(
+                title = "Solving Mode",
+                subtitle = "Choose how Math Genius switches between offline math and online AI"
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = MathGeniusSpacing.md, vertical = MathGeniusSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        AppAvailabilityBadge(availability = uiState.availability)
+                    }
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(horizontal = MathGeniusSpacing.md)
+                    )
+                    SolvingModePreference.entries.forEachIndexed { index, modeOption ->
+                        val modeIcon = when (modeOption) {
+                            SolvingModePreference.AUTOMATIC -> MathGeniusIcons.Sparkles
+                            SolvingModePreference.OFFLINE_ONLY -> MathGeniusIcons.OfflineReady
+                            SolvingModePreference.ONLINE_PREFERRED -> MathGeniusIcons.Check
+                        }
+                        ThemeOptionRow(
+                            icon = modeIcon,
+                            label = modeOption.label,
+                            description = modeOption.description,
+                            selected = prefs.solvingModePreference == modeOption,
+                            onClick = { onSolvingModeSelected(modeOption) }
+                        )
+                        if (index < SolvingModePreference.entries.lastIndex) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.padding(horizontal = MathGeniusSpacing.md)
+                            )
+                        }
+                    }
+                }
             }
 
             SettingsSectionCard(

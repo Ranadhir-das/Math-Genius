@@ -7,7 +7,9 @@ import com.mathgenius.app.domain.contract.AiExplanationType
 import com.mathgenius.app.domain.contract.EducationalExplanationResult
 import com.mathgenius.app.domain.contract.ExplainSolutionRequest
 import com.mathgenius.app.domain.contract.OnlineAiResult
+import com.mathgenius.app.domain.model.AppAvailabilitySnapshot
 import com.mathgenius.app.domain.model.SolutionRecord
+import com.mathgenius.app.domain.orchestrator.IntelligentMathOrchestrator
 import com.mathgenius.app.domain.repository.AiTutorRepository
 import com.mathgenius.app.domain.repository.SolutionRepository
 import com.mathgenius.math.engine.serialization.MathStepsJsonCodec
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,7 +48,8 @@ data class SolutionDetailsUiState(
     val showAllSteps: Boolean = false,
     val aiExplanationState: AiExplanationPanelState = AiExplanationPanelState.Idle,
     val studentAttemptInput: String = "",
-    val showMistakeInput: Boolean = false
+    val showMistakeInput: Boolean = false,
+    val availability: AppAvailabilitySnapshot = AppAvailabilitySnapshot()
 ) {
     val activeStep: MathStep?
         get() = steps.getOrNull(currentStepIndex.coerceIn(0, (steps.size - 1).coerceAtLeast(0)))
@@ -57,7 +61,8 @@ data class SolutionDetailsUiState(
 class SolutionDetailsViewModel(
     private val solutionId: Long,
     private val solutionRepository: SolutionRepository,
-    private val aiTutorRepository: AiTutorRepository? = null
+    private val aiTutorRepository: AiTutorRepository? = null,
+    private val orchestrator: IntelligentMathOrchestrator? = null
 ) : ViewModel() {
 
     private data class StepNavigationState(
@@ -70,13 +75,16 @@ class SolutionDetailsViewModel(
 
     private val navState = MutableStateFlow(StepNavigationState())
     private var aiJob: Job? = null
+    private val availabilityFlow = orchestrator?.availability
+        ?: flowOf(AppAvailabilitySnapshot())
 
     val uiState: StateFlow<SolutionDetailsUiState> = combine(
         solutionRepository.observeSolutionById(solutionId),
-        navState
-    ) { record, stepNav ->
+        navState,
+        availabilityFlow
+    ) { record, stepNav, availability ->
         if (record == null) {
-            SolutionDetailsUiState(isLoading = false, solution = null)
+            SolutionDetailsUiState(isLoading = false, solution = null, availability = availability)
         } else {
             val decoded = MathStepsJsonCodec.decode(record.solutionStepsJson)
             val clampedIndex = if (decoded.steps.isEmpty()) {
@@ -95,7 +103,8 @@ class SolutionDetailsViewModel(
                 showAllSteps = stepNav.showAllSteps,
                 aiExplanationState = stepNav.aiExplanationState,
                 studentAttemptInput = stepNav.studentAttemptInput,
-                showMistakeInput = stepNav.showMistakeInput
+                showMistakeInput = stepNav.showMistakeInput,
+                availability = availability
             )
         }
     }.stateIn(
@@ -142,9 +151,11 @@ class SolutionDetailsViewModel(
 
     fun onRequestAiExplanation(requestType: AiExplanationType) {
         val current = uiState.value
+        if (current.aiExplanationState is AiExplanationPanelState.Loading) return
         val record = current.solution ?: return
         val repo = aiTutorRepository
-        if (repo == null) {
+        val activeOrchestrator = orchestrator
+        if (repo == null && activeOrchestrator == null) {
             navState.update {
                 it.copy(
                     aiExplanationState = AiExplanationPanelState.Error(
@@ -172,26 +183,26 @@ class SolutionDetailsViewModel(
 
         aiJob = viewModelScope.launch {
             try {
-                val res = repo.requestExplanation(
-                    ExplainSolutionRequest(
-                        question = record.originalQuestion,
-                        normalizedExpression = record.normalizedExpression,
-                        finalAnswer = record.finalAnswer,
-                        verificationStatus = current.verification?.status ?: VerificationStatus.UNABLE_TO_VERIFY,
-                        steps = current.steps,
-                        requestType = requestType,
-                        targetStepNumber = if (requestType == AiExplanationType.EXPLAIN_STEP) {
-                            current.activeStep?.stepNumber
-                        } else {
-                            null
-                        },
-                        studentAttempt = if (requestType == AiExplanationType.EXPLAIN_MISTAKE) {
-                            current.studentAttemptInput.trim()
-                        } else {
-                            null
-                        }
-                    )
+                val request = ExplainSolutionRequest(
+                    question = record.originalQuestion,
+                    normalizedExpression = record.normalizedExpression,
+                    finalAnswer = record.finalAnswer,
+                    verificationStatus = current.verification?.status ?: VerificationStatus.UNABLE_TO_VERIFY,
+                    steps = current.steps,
+                    requestType = requestType,
+                    targetStepNumber = if (requestType == AiExplanationType.EXPLAIN_STEP) {
+                        current.activeStep?.stepNumber
+                    } else {
+                        null
+                    },
+                    studentAttempt = if (requestType == AiExplanationType.EXPLAIN_MISTAKE) {
+                        current.studentAttemptInput.trim()
+                    } else {
+                        null
+                    }
                 )
+                val res = activeOrchestrator?.requestAiExplanation(request)
+                    ?: repo!!.requestExplanation(request)
                 val panelState = when (res) {
                     is OnlineAiResult.Success -> AiExplanationPanelState.Success(res.data)
                     is OnlineAiResult.NotConfigured -> AiExplanationPanelState.Error(res.message)

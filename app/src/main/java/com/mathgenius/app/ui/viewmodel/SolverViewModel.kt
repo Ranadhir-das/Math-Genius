@@ -3,7 +3,10 @@ package com.mathgenius.app.ui.viewmodel
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mathgenius.app.domain.model.AppAvailabilitySnapshot
 import com.mathgenius.app.domain.model.SolutionRecord
+import com.mathgenius.app.domain.orchestrator.IntelligentMathOrchestrator
+import com.mathgenius.app.domain.orchestrator.OrchestratedSolverOutcome
 import com.mathgenius.app.domain.repository.PreferencesRepository
 import com.mathgenius.app.domain.repository.SolutionRepository
 import com.mathgenius.math.contract.MathematicsSolver
@@ -18,12 +21,15 @@ import com.mathgenius.math.model.MathProblemRequest
 import com.mathgenius.math.model.QuestionSource
 import com.mathgenius.math.model.SolveOutcome
 import com.mathgenius.math.model.SolveStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -35,13 +41,16 @@ sealed interface SolverFeedback {
     data object Solving : SolverFeedback
     data class SolvedResult(
         val outcome: SolveOutcome.Solved,
-        val savedSolutionId: Long?
+        val savedSolutionId: Long?,
+        val fallbackNotice: String? = null,
+        val aiExplanation: String? = null
     ) : SolverFeedback
     data class StructuredError(
         val status: SolveStatus,
         val title: String,
         val message: String,
-        val suggestion: String? = null
+        val suggestion: String? = null,
+        val requiresOnlineAssistance: Boolean = false
     ) : SolverFeedback
 }
 
@@ -52,19 +61,21 @@ data class SolverUiState(
     val feedback: SolverFeedback = SolverFeedback.None,
     val useSystemKeyboard: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,
-    val compactKeypadLayout: Boolean = false
+    val compactKeypadLayout: Boolean = false,
+    val availability: AppAvailabilitySnapshot = AppAvailabilitySnapshot()
 )
 
 /**
- * Coordinates the cursor-aware [MathExpressionInput] model, dispatches offline solving
- * off the main thread on [computeDispatcher], and persists successful solutions into
- * Room via [solutionRepository].
+ * Coordinates the cursor-aware [MathExpressionInput] model, dispatches solving via
+ * [IntelligentMathOrchestrator] (or directly via [MathematicsSolver] when offline/standalone),
+ * protects against rapid double-taps, and persists deduplicated solutions into Room.
  */
 class SolverViewModel(
     preferencesRepository: PreferencesRepository,
     private val solutionRepository: SolutionRepository,
     private val mathematicsSolver: MathematicsSolver,
     initialCategory: MathCategory? = null,
+    private val orchestrator: IntelligentMathOrchestrator? = null,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
@@ -79,18 +90,24 @@ class SolverViewModel(
     private val localState = MutableStateFlow(
         LocalSolverState(selectedCategory = initialCategory)
     )
+    private var activeSolveJob: Job? = null
+
+    private val availabilityFlow = orchestrator?.availability
+        ?: flowOf(AppAvailabilitySnapshot())
 
     val uiState: StateFlow<SolverUiState> = combine(
         localState,
-        preferencesRepository.userPreferences
-    ) { local, prefs ->
+        preferencesRepository.userPreferences,
+        availabilityFlow
+    ) { local, prefs, availability ->
         SolverUiState(
             expressionInput = local.expressionInput,
             selectedCategory = local.selectedCategory,
             feedback = local.feedback,
             useSystemKeyboard = local.useSystemKeyboard,
             hapticFeedbackEnabled = prefs.hapticFeedbackEnabled,
-            compactKeypadLayout = prefs.compactKeypadLayout
+            compactKeypadLayout = prefs.compactKeypadLayout,
+            availability = availability
         )
     }.stateIn(
         scope = viewModelScope,
@@ -132,6 +149,7 @@ class SolverViewModel(
     }
 
     fun onClear() {
+        activeSolveJob?.cancel()
         localState.update { state ->
             state.copy(
                 expressionInput = MathExpressionBuffer.clear(),
@@ -174,6 +192,8 @@ class SolverViewModel(
 
     fun onSolveClick() {
         val current = localState.value
+        if (current.feedback is SolverFeedback.Solving) return
+
         val validation = MathExpressionBuffer.validateForSubmission(current.expressionInput)
         when (validation) {
             is InputValidationResult.Empty -> {
@@ -210,53 +230,134 @@ class SolverViewModel(
 
         localState.update { it.copy(feedback = SolverFeedback.Solving) }
 
-        viewModelScope.launch {
-            val outcome = withContext(computeDispatcher) {
-                mathematicsSolver.solve(
-                    MathProblemRequest(
-                        rawInput = rawInput,
-                        normalizedExpression = canonical,
-                        categoryHint = hint
-                    )
+        activeSolveJob?.cancel()
+        activeSolveJob = viewModelScope.launch {
+            try {
+                val activeOrchestrator = orchestrator
+                if (activeOrchestrator != null) {
+                    when (
+                        val result = activeOrchestrator.solveFromSolver(
+                            rawInput = rawInput,
+                            canonicalExpression = canonical,
+                            categoryHint = hint
+                        )
+                    ) {
+                        is OrchestratedSolverOutcome.SolvedLocally -> {
+                            localState.update {
+                                it.copy(
+                                    feedback = SolverFeedback.SolvedResult(
+                                        outcome = result.solved,
+                                        savedSolutionId = result.savedSolutionId,
+                                        fallbackNotice = result.fallbackNotice
+                                    )
+                                )
+                            }
+                        }
+
+                        is OrchestratedSolverOutcome.SolvedHybrid -> {
+                            localState.update {
+                                it.copy(
+                                    feedback = SolverFeedback.SolvedResult(
+                                        outcome = result.solved,
+                                        savedSolutionId = result.savedSolutionId,
+                                        aiExplanation = result.aiExplanation
+                                    )
+                                )
+                            }
+                        }
+
+                        is OrchestratedSolverOutcome.UnsupportedOfflineRequiresOnline -> {
+                            localState.update {
+                                it.copy(
+                                    feedback = SolverFeedback.StructuredError(
+                                        status = result.status,
+                                        title = result.title,
+                                        message = result.message,
+                                        suggestion = result.suggestion,
+                                        requiresOnlineAssistance = true
+                                    )
+                                )
+                            }
+                        }
+
+                        is OrchestratedSolverOutcome.LocalFailure -> {
+                            localState.update {
+                                it.copy(
+                                    feedback = SolverFeedback.StructuredError(
+                                        status = result.status,
+                                        title = result.title,
+                                        message = result.message,
+                                        suggestion = result.suggestion
+                                    )
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    solveDirectlyOffline(rawInput, canonical, hint)
+                }
+            } catch (_: CancellationException) {
+                localState.update { state ->
+                    if (state.feedback is SolverFeedback.Solving) {
+                        state.copy(feedback = SolverFeedback.None)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun solveDirectlyOffline(
+        rawInput: String,
+        canonical: String,
+        hint: MathCategory?
+    ) {
+        val outcome = withContext(computeDispatcher) {
+            mathematicsSolver.solve(
+                MathProblemRequest(
+                    rawInput = rawInput,
+                    normalizedExpression = canonical,
+                    categoryHint = hint
                 )
+            )
+        }
+
+        when (outcome) {
+            is SolveOutcome.Solved -> {
+                val savedId = persistSolution(rawInput = rawInput, outcome = outcome)
+                localState.update {
+                    it.copy(
+                        feedback = SolverFeedback.SolvedResult(
+                            outcome = outcome,
+                            savedSolutionId = savedId
+                        )
+                    )
+                }
             }
 
-            when (outcome) {
-                is SolveOutcome.Solved -> {
-                    val savedId = persistSolution(rawInput = rawInput, outcome = outcome)
-                    localState.update {
-                        it.copy(
-                            feedback = SolverFeedback.SolvedResult(
-                                outcome = outcome,
-                                savedSolutionId = savedId
-                            )
+            is SolveOutcome.Failure -> {
+                localState.update {
+                    it.copy(
+                        feedback = SolverFeedback.StructuredError(
+                            status = outcome.status,
+                            title = outcome.title,
+                            message = outcome.reason,
+                            suggestion = outcome.suggestion
                         )
-                    }
+                    )
                 }
+            }
 
-                is SolveOutcome.Failure -> {
-                    localState.update {
-                        it.copy(
-                            feedback = SolverFeedback.StructuredError(
-                                status = outcome.status,
-                                title = outcome.title,
-                                message = outcome.reason,
-                                suggestion = outcome.suggestion
-                            )
+            is SolveOutcome.EngineUnavailable -> {
+                localState.update {
+                    it.copy(
+                        feedback = SolverFeedback.StructuredError(
+                            status = SolveStatus.UNSUPPORTED_OPERATION,
+                            title = outcome.phaseLabel,
+                            message = outcome.message
                         )
-                    }
-                }
-
-                is SolveOutcome.EngineUnavailable -> {
-                    localState.update {
-                        it.copy(
-                            feedback = SolverFeedback.StructuredError(
-                                status = SolveStatus.UNSUPPORTED_OPERATION,
-                                title = outcome.phaseLabel,
-                                message = outcome.message
-                            )
-                        )
-                    }
+                    )
                 }
             }
         }
