@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
 
@@ -18,8 +19,8 @@ android {
         applicationId = mathGeniusApplicationId
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-phase3"
+        versionCode = 4
+        versionName = "0.4.0-phase4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -30,8 +31,16 @@ android {
     buildTypes {
         debug {
             versionNameSuffix = "-debug"
+            val debugAiUrl = (project.findProperty("MATH_GENIUS_DEBUG_AI_BASE_URL") as? String)
+                ?.takeIf { it.isNotBlank() }
+                ?: "http://10.0.2.2:8000/"
+            buildConfigField("String", "AI_BACKEND_BASE_URL", "\"$debugAiUrl\"")
         }
         release {
+            val releaseAiUrl = (project.findProperty("MATH_GENIUS_AI_BASE_URL") as? String)
+                ?.takeIf { it.isNotBlank() }
+                ?: ""
+            buildConfigField("String", "AI_BACKEND_BASE_URL", "\"$releaseAiUrl\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -122,6 +131,12 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.mlkit.text.recognition)
 
+    // Phase 4: Online AI Backend Client (Retrofit + OkHttp + Kotlinx Serialization)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+
     // Debug Compose Tooling
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
@@ -134,6 +149,7 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.navigation.testing)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
 

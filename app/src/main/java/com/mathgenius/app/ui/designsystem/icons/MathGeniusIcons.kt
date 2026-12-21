@@ -596,6 +596,36 @@ object MathGeniusIcons {
             }
         }
     }
+
+    val Sparkles: ImageVector by lazy {
+        icon("Sparkles") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 3f)
+                lineTo(13.8f, 8.2f)
+                lineTo(19f, 10f)
+                lineTo(13.8f, 11.8f)
+                lineTo(12f, 17f)
+                lineTo(10.2f, 11.8f)
+                lineTo(5f, 10f)
+                lineTo(10.2f, 8.2f)
+                close()
+                moveTo(18.5f, 15.5f)
+                lineTo(19.3f, 17.7f)
+                lineTo(21.5f, 18.5f)
+                lineTo(19.3f, 19.3f)
+                lineTo(18.5f, 21.5f)
+                lineTo(17.7f, 19.3f)
+                lineTo(15.5f, 18.5f)
+                lineTo(17.7f, 17.7f)
+                close()
+            }
+        }
+    }
 }
 
 /**

@@ -4,12 +4,16 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mathgenius.app.domain.contract.ImageQualityReport
+import com.mathgenius.app.domain.contract.InterpretOcrRequest
 import com.mathgenius.app.domain.contract.NormalizedCropRect
+import com.mathgenius.app.domain.contract.OcrInterpretationResult
 import com.mathgenius.app.domain.contract.OfflineQuestionRecognizer
+import com.mathgenius.app.domain.contract.OnlineAiResult
 import com.mathgenius.app.domain.contract.RecognitionImageInput
 import com.mathgenius.app.domain.contract.RecognitionOutcome
 import com.mathgenius.app.domain.contract.RecognizedQuestion
 import com.mathgenius.app.domain.model.SolutionRecord
+import com.mathgenius.app.domain.repository.AiTutorRepository
 import com.mathgenius.app.domain.repository.PreferencesRepository
 import com.mathgenius.app.domain.repository.SolutionRepository
 import com.mathgenius.math.contract.MathematicsSolver
@@ -23,8 +27,10 @@ import com.mathgenius.math.model.MathProblemRequest
 import com.mathgenius.math.model.QuestionSource
 import com.mathgenius.math.model.SolveOutcome
 import com.mathgenius.math.model.SolveStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -85,6 +91,14 @@ data class CapturedImageData(
 }
 
 @Immutable
+sealed interface OcrAiAssistState {
+    data object Idle : OcrAiAssistState
+    data object Loading : OcrAiAssistState
+    data class Proposed(val result: OcrInterpretationResult) : OcrAiAssistState
+    data class Error(val message: String) : OcrAiAssistState
+}
+
+@Immutable
 data class ScannerUiState(
     val stage: ScannerStage = ScannerStage.Capture,
     val permissionState: CameraPermissionState = CameraPermissionState.NOT_REQUESTED,
@@ -97,6 +111,7 @@ data class ScannerUiState(
     val editableExpression: MathExpressionInput = MathExpressionInput(),
     val useSystemKeyboard: Boolean = false,
     val solveFeedback: SolverFeedback = SolverFeedback.None,
+    val ocrAiState: OcrAiAssistState = OcrAiAssistState.Idle,
     val hapticFeedbackEnabled: Boolean = true,
     val captureErrorMessage: String? = null
 )
@@ -114,11 +129,13 @@ class ScannerViewModel(
     private val recognizer: OfflineQuestionRecognizer,
     private val mathematicsSolver: MathematicsSolver,
     private val solutionRepository: SolutionRepository,
+    private val aiTutorRepository: AiTutorRepository? = null,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(ScannerUiState())
+    private var ocrAiJob: Job? = null
 
     val uiState: StateFlow<ScannerUiState> = combine(
         localState,
@@ -194,7 +211,8 @@ class ScannerViewModel(
                 ),
                 recognizedQuestion = null,
                 editableExpression = MathExpressionInput(),
-                solveFeedback = SolverFeedback.None
+                solveFeedback = SolverFeedback.None,
+                ocrAiState = OcrAiAssistState.Idle
             )
         }
     }
@@ -396,6 +414,83 @@ class ScannerViewModel(
 
     fun onDismissSolveFeedback() {
         localState.update { it.copy(solveFeedback = SolverFeedback.None) }
+    }
+
+    /**
+     * Phase 4: Requests text-only AI interpretation of ambiguous OCR output.
+     * Privacy rule: sends ONLY recognized text & warning descriptions — NEVER uploads camera images.
+     * Safety rule: proposes corrections for explicit user confirmation — NEVER silently overwrites.
+     */
+    fun onRequestAiOcrInterpretation() {
+        val current = localState.value
+        val recognized = current.recognizedQuestion ?: return
+        val repo = aiTutorRepository
+        if (repo == null) {
+            localState.update {
+                it.copy(
+                    ocrAiState = OcrAiAssistState.Error(
+                        "Online AI backend is not configured. You can edit the expression manually above."
+                    )
+                )
+            }
+            return
+        }
+        val textToInterpret = current.editableExpression.rawText.ifBlank { recognized.extractedText }.trim()
+        if (textToInterpret.isEmpty()) return
+
+        ocrAiJob?.cancel()
+        localState.update { it.copy(ocrAiState = OcrAiAssistState.Loading) }
+
+        ocrAiJob = viewModelScope.launch {
+            try {
+                val res = repo.interpretOcrText(
+                    InterpretOcrRequest(
+                        recognizedText = textToInterpret,
+                        candidateLines = recognized.ocrResult.candidateLines,
+                        ocrWarnings = recognized.ocrResult.warnings.map { it.message }
+                    )
+                )
+                val next = when (res) {
+                    is OnlineAiResult.Success -> OcrAiAssistState.Proposed(res.data)
+                    is OnlineAiResult.NotConfigured -> OcrAiAssistState.Error(res.message)
+                    is OnlineAiResult.NetworkError -> OcrAiAssistState.Error(res.message)
+                    is OnlineAiResult.Timeout -> OcrAiAssistState.Error(res.message)
+                    is OnlineAiResult.RateLimited -> OcrAiAssistState.Error(res.message)
+                    is OnlineAiResult.ServerError -> OcrAiAssistState.Error(res.message)
+                    is OnlineAiResult.InvalidResponse -> OcrAiAssistState.Error(res.message)
+                    is OnlineAiResult.Cancelled -> OcrAiAssistState.Idle
+                }
+                localState.update { it.copy(ocrAiState = next) }
+            } catch (_: CancellationException) {
+                localState.update { it.copy(ocrAiState = OcrAiAssistState.Idle) }
+            }
+        }
+    }
+
+    fun onCancelAiOcrInterpretation() {
+        ocrAiJob?.cancel()
+        ocrAiJob = null
+        localState.update { it.copy(ocrAiState = OcrAiAssistState.Idle) }
+    }
+
+    fun onDismissAiOcrState() {
+        localState.update { it.copy(ocrAiState = OcrAiAssistState.Idle) }
+    }
+
+    fun onApplyAiProposedExpression(expression: String) {
+        val trimmed = expression.trim()
+        if (trimmed.isEmpty()) return
+        localState.update { state ->
+            state.copy(
+                editableExpression = MathExpressionBuffer.syncFromExternalEdit(
+                    text = trimmed,
+                    selectionStart = trimmed.length,
+                    selectionEnd = trimmed.length
+                ),
+                solveFeedback = SolverFeedback.None,
+                ocrAiState = OcrAiAssistState.Idle
+            )
+        }
     }
 
     /**

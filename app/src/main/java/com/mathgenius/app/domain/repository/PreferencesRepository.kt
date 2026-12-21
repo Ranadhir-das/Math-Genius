@@ -16,4 +16,5 @@ interface PreferencesRepository {
     suspend fun setHapticFeedbackEnabled(enabled: Boolean)
     suspend fun setCompactKeypadLayout(enabled: Boolean)
     suspend fun setShowCategoryDescriptions(show: Boolean)
+    suspend fun setAiBackendBaseUrl(url: String) {}
 }

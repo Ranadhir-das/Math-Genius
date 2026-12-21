@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -28,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,13 +52,15 @@ import com.mathgenius.app.ui.designsystem.components.MathGeniusStatusIndicator
 import com.mathgenius.app.ui.designsystem.components.StatusTone
 import com.mathgenius.app.ui.designsystem.icons.MathGeniusIcons
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusSpacing
+import com.mathgenius.app.domain.contract.AiExplanationType
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusThemeTokens
+import com.mathgenius.app.ui.viewmodel.AiExplanationPanelState
 import com.mathgenius.app.ui.viewmodel.SolutionDetailsUiState
 import com.mathgenius.math.model.MathStep
 import com.mathgenius.math.model.VerificationResult
 import com.mathgenius.math.model.VerificationStatus
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SolutionDetailsScreen(
     uiState: SolutionDetailsUiState,
@@ -66,7 +72,12 @@ fun SolutionDetailsScreen(
     onRestartSteps: () -> Unit,
     onSelectStep: (Int) -> Unit,
     onToggleShowAllSteps: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRequestAiExplanation: (AiExplanationType) -> Unit = {},
+    onToggleMistakeInput: () -> Unit = {},
+    onStudentAttemptChanged: (String) -> Unit = {},
+    onCancelAiExplanation: () -> Unit = {},
+    onDismissAiExplanation: () -> Unit = {}
 ) {
     val extended = MathGeniusThemeTokens.colors
     val solution = uiState.solution
@@ -285,7 +296,243 @@ fun SolutionDetailsScreen(
                         }
                     }
 
+                    // Phase 4: Optional AI Educational Explanations (never overrides deterministic answer)
+                    AiEducationalTutorCard(
+                        aiState = uiState.aiExplanationState,
+                        activeStepNumber = uiState.activeStep?.stepNumber,
+                        showMistakeInput = uiState.showMistakeInput,
+                        studentAttemptInput = uiState.studentAttemptInput,
+                        onRequestExplanation = onRequestAiExplanation,
+                        onToggleMistakeInput = onToggleMistakeInput,
+                        onStudentAttemptChanged = onStudentAttemptChanged,
+                        onCancel = onCancelAiExplanation,
+                        onDismiss = onDismissAiExplanation
+                    )
+
                     Spacer(modifier = Modifier.height(MathGeniusSpacing.md))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AiEducationalTutorCard(
+    aiState: AiExplanationPanelState,
+    activeStepNumber: Int?,
+    showMistakeInput: Boolean,
+    studentAttemptInput: String,
+    onRequestExplanation: (AiExplanationType) -> Unit,
+    onToggleMistakeInput: () -> Unit,
+    onStudentAttemptChanged: (String) -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val extended = MathGeniusThemeTokens.colors
+    val isLoading = aiState is AiExplanationPanelState.Loading
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = extended.cardSurface,
+        border = BorderStroke(1.dp, extended.cardBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(MathGeniusSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "AI Tutor Explanations",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                MathGeniusStatusIndicator(
+                    label = "Optional Online AI",
+                    tone = StatusTone.PHASE_INFO
+                )
+            }
+
+            Text(
+                text = "Ask AI why a step works or request a simpler explanation. Verified answers remain unchanged.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                AssistChip(
+                    enabled = !isLoading,
+                    onClick = { onRequestExplanation(AiExplanationType.EXPLAIN_STEP) },
+                    label = {
+                        Text(
+                            if (activeStepNumber != null) "Explain Step $activeStepNumber" else "Explain This Step"
+                        )
+                    }
+                )
+                AssistChip(
+                    enabled = !isLoading,
+                    onClick = { onRequestExplanation(AiExplanationType.SIMPLER_LANGUAGE) },
+                    label = { Text("Simpler Language") }
+                )
+                AssistChip(
+                    enabled = !isLoading,
+                    onClick = { onRequestExplanation(AiExplanationType.WHY_FORMULA) },
+                    label = { Text("Why This Formula?") }
+                )
+                AssistChip(
+                    enabled = !isLoading,
+                    onClick = { onRequestExplanation(AiExplanationType.ANOTHER_EXAMPLE) },
+                    label = { Text("Another Example") }
+                )
+                AssistChip(
+                    enabled = !isLoading,
+                    onClick = { onRequestExplanation(AiExplanationType.GIVE_HINT) },
+                    label = { Text("Give Hint") }
+                )
+                AssistChip(
+                    enabled = !isLoading,
+                    onClick = onToggleMistakeInput,
+                    label = { Text("Explain My Mistake") }
+                )
+            }
+
+            if (showMistakeInput) {
+                OutlinedTextField(
+                    value = studentAttemptInput,
+                    onValueChange = onStudentAttemptChanged,
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 4,
+                    enabled = !isLoading,
+                    label = { Text("What did you try?") },
+                    placeholder = { Text("e.g., I added 7 instead of subtracting 7") }
+                )
+                MathGeniusSecondaryButton(
+                    text = "Check My Approach with AI",
+                    onClick = { onRequestExplanation(AiExplanationType.EXPLAIN_MISTAKE) },
+                    enabled = !isLoading && studentAttemptInput.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            when (aiState) {
+                AiExplanationPanelState.Idle -> Unit
+
+                is AiExplanationPanelState.Loading -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        MathGeniusLoadingIndicator(
+                            message = "Requesting \"${aiState.requestType.label}\"..."
+                        )
+                        TextButton(onClick = onCancel) {
+                            Text("Cancel")
+                        }
+                    }
+                }
+
+                is AiExplanationPanelState.Error -> {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = aiState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onDismiss) {
+                                Text("Dismiss")
+                            }
+                        }
+                    }
+                }
+
+                is AiExplanationPanelState.Success -> {
+                    val res = aiState.result
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = extended.infoBadgeContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, extended.infoBadgeContent.copy(alpha = 0.25f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = res.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = onDismiss) {
+                                    Text("Hide")
+                                }
+                            }
+                            Text(
+                                text = res.explanation,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (res.keyTakeaway.isNotBlank()) {
+                                Text(
+                                    text = "Key takeaway: ${res.keyTakeaway}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            res.followUpHint?.let { hint ->
+                                Text(
+                                    text = "Hint: $hint",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            res.workedExample?.let { ex ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.small,
+                                    color = extended.cardSurface
+                                ) {
+                                    Text(
+                                        text = "Practice example:\n$ex",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = res.verificationDisclaimer,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

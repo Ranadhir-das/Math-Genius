@@ -13,6 +13,7 @@ object MathGeniusRoutes {
     const val SOLVER_ARG_CATEGORY = "category"
     const val SOLVER = "$SOLVER_BASE?$SOLVER_ARG_CATEGORY={$SOLVER_ARG_CATEGORY}"
     const val SCANNER = "scanner"
+    const val ASK_AI = "ask_ai"
     const val HISTORY = "history"
     const val FORMULA_LIBRARY = "formula_library"
     const val SETTINGS = "settings"

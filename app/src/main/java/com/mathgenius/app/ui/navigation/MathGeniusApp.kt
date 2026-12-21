@@ -26,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mathgenius.app.di.AppContainer
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusThemeTokens
+import com.mathgenius.app.ui.screens.ai.AskAiScreen
 import com.mathgenius.app.ui.screens.category.CategoryOverviewScreen
 import com.mathgenius.app.ui.screens.details.SolutionDetailsScreen
 import com.mathgenius.app.ui.screens.formulas.FormulaLibraryScreen
@@ -34,6 +35,7 @@ import com.mathgenius.app.ui.screens.home.HomeScreen
 import com.mathgenius.app.ui.screens.scanner.ScannerScreen
 import com.mathgenius.app.ui.screens.settings.SettingsScreen
 import com.mathgenius.app.ui.screens.solver.SolverScreen
+import com.mathgenius.app.ui.viewmodel.AiAssistantViewModel
 import com.mathgenius.app.ui.viewmodel.HistoryViewModel
 import com.mathgenius.app.ui.viewmodel.HomeViewModel
 import com.mathgenius.app.ui.viewmodel.MathGeniusViewModelFactories
@@ -105,6 +107,11 @@ fun MathGeniusApp(
                     onTypeQuestionClick = {
                         navigateToTopLevel(MathGeniusRoutes.SOLVER_BASE)
                     },
+                    onAskAiClick = {
+                        navController.navigate(MathGeniusRoutes.ASK_AI) {
+                            launchSingleTop = true
+                        }
+                    },
                     onCategoryClick = { category ->
                         navController.navigate(MathGeniusRoutes.categoryOverviewRoute(category)) {
                             launchSingleTop = true
@@ -166,7 +173,41 @@ fun MathGeniusApp(
                         navController.navigate(MathGeniusRoutes.solutionDetailsRoute(solutionId)) {
                             launchSingleTop = true
                         }
+                    },
+                    onOpenAskAi = {
+                        navController.navigate(MathGeniusRoutes.ASK_AI) {
+                            launchSingleTop = true
+                        }
                     }
+                )
+            }
+
+            composable(route = MathGeniusRoutes.ASK_AI) {
+                val aiViewModel: AiAssistantViewModel = viewModel(
+                    factory = MathGeniusViewModelFactories.aiAssistantFactory(container)
+                )
+                val uiState by aiViewModel.uiState.collectAsStateWithLifecycle()
+
+                AskAiScreen(
+                    uiState = uiState,
+                    onModeSelected = aiViewModel::onModeSelected,
+                    onQuestionTextChanged = aiViewModel::onQuestionTextChanged,
+                    onUseSamplePrompt = aiViewModel::onUseSamplePrompt,
+                    onSubmitQuestion = aiViewModel::onSubmitQuestion,
+                    onRequestHint = aiViewModel::onRequestHint,
+                    onCancelRequest = aiViewModel::onCancelRequest,
+                    onEditableExpressionChanged = aiViewModel::onEditableExpressionChanged,
+                    onVerifyConfirmedExpressionLocally = aiViewModel::onVerifyConfirmedExpressionLocally,
+                    onOpenSolutionDetails = { solutionId ->
+                        navController.navigate(MathGeniusRoutes.solutionDetailsRoute(solutionId)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenOfflineSolver = {
+                        navController.popBackStack()
+                        navigateToTopLevel(MathGeniusRoutes.SOLVER_BASE)
+                    },
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
 
@@ -192,6 +233,10 @@ fun MathGeniusApp(
                     onRunRecognition = scannerViewModel::onRunRecognition,
                     onSelectCandidateLine = scannerViewModel::onSelectCandidateLine,
                     onApplySuggestion = scannerViewModel::onApplySuggestion,
+                    onRequestAiOcrInterpretation = scannerViewModel::onRequestAiOcrInterpretation,
+                    onCancelAiOcrInterpretation = scannerViewModel::onCancelAiOcrInterpretation,
+                    onDismissAiOcrState = scannerViewModel::onDismissAiOcrState,
+                    onApplyAiProposedExpression = scannerViewModel::onApplyAiProposedExpression,
                     onTokenClick = scannerViewModel::onTokenClick,
                     onExpressionValueChange = scannerViewModel::onExpressionValueChange,
                     onBackspace = scannerViewModel::onBackspace,
@@ -257,7 +302,9 @@ fun MathGeniusApp(
                     onLanguageSelected = settingsViewModel::onLanguageSelected,
                     onHapticFeedbackChanged = settingsViewModel::onHapticFeedbackChanged,
                     onCompactKeypadChanged = settingsViewModel::onCompactKeypadChanged,
-                    onShowCategoryDescriptionsChanged = settingsViewModel::onShowCategoryDescriptionsChanged
+                    onShowCategoryDescriptionsChanged = settingsViewModel::onShowCategoryDescriptionsChanged,
+                    onSaveAiBackendUrl = settingsViewModel::onSaveAiBackendUrl,
+                    onTestBackendConnection = settingsViewModel::onTestBackendConnection
                 )
             }
 
@@ -291,7 +338,12 @@ fun MathGeniusApp(
                     onPreviousStep = detailsViewModel::onPreviousStep,
                     onRestartSteps = detailsViewModel::onRestartSteps,
                     onSelectStep = detailsViewModel::onSelectStep,
-                    onToggleShowAllSteps = detailsViewModel::onToggleShowAllSteps
+                    onToggleShowAllSteps = detailsViewModel::onToggleShowAllSteps,
+                    onRequestAiExplanation = detailsViewModel::onRequestAiExplanation,
+                    onToggleMistakeInput = detailsViewModel::onToggleMistakeInput,
+                    onStudentAttemptChanged = detailsViewModel::onStudentAttemptChanged,
+                    onCancelAiExplanation = detailsViewModel::onCancelAiExplanation,
+                    onDismissAiExplanation = detailsViewModel::onDismissAiExplanation
                 )
             }
 

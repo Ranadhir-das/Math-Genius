@@ -3,21 +3,18 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-        Phase 3 Offline Camera & Mathematical OCR:
-        - CAMERA permission is requested at runtime ONLY when entering the Scanner workflow.
-        - Camera hardware is marked optional so devices without a rear camera can still use
-          Gallery image import and Typed solving.
-        - INTERNET and ACCESS_NETWORK_STATE permissions from any transitive library telemetry
-          manifests are explicitly removed to guarantee strict offline-first operation.
+        Math Genius Permissions:
+        - CAMERA (Phase 3): requested at runtime ONLY when entering the Scanner workflow.
+        - INTERNET (Phase 4): used strictly for explicit Online AI requests to the Math Genius
+          Django backend. Offline math solving & bundled OCR continue working without internet.
+        - No storage permissions (Android Photo Picker is used) and no raw camera uploads.
     -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
 
-    <uses-permission
-        android:name="android.permission.INTERNET"
-        tools:node="remove" />
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
@@ -27,6 +24,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MathGenius">

@@ -52,6 +52,7 @@ import com.mathgenius.app.ui.designsystem.icons.MathGeniusIcons
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusSpacing
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusThemeTokens
 import com.mathgenius.app.ui.viewmodel.CapturedImageData
+import com.mathgenius.app.ui.viewmodel.OcrAiAssistState
 import com.mathgenius.app.ui.viewmodel.SolverFeedback
 import com.mathgenius.math.model.MathExpressionInput
 import com.mathgenius.math.model.MathInputToken
@@ -89,7 +90,12 @@ fun RecognitionReviewContent(
     onConfirmAndSolve: () -> Unit,
     onDismissSolveFeedback: () -> Unit,
     onOpenSolutionDetails: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ocrAiState: OcrAiAssistState = OcrAiAssistState.Idle,
+    onRequestAiOcrInterpretation: () -> Unit = {},
+    onCancelAiOcrInterpretation: () -> Unit = {},
+    onDismissAiOcrState: () -> Unit = {},
+    onApplyAiProposedExpression: (String) -> Unit = {}
 ) {
     val extended = MathGeniusThemeTokens.colors
     val ocrResult = recognizedQuestion.ocrResult
@@ -291,6 +297,15 @@ fun RecognitionReviewContent(
             }
         }
 
+        // Phase 4: Optional Text-Only AI OCR Interpretation (user-confirmed, never uploads image)
+        AiOcrAssistSection(
+            ocrAiState = ocrAiState,
+            onRequestInterpretation = onRequestAiOcrInterpretation,
+            onCancel = onCancelAiOcrInterpretation,
+            onDismiss = onDismissAiOcrState,
+            onApplyExpression = onApplyAiProposedExpression
+        )
+
         // Phase 2 Live Solve Result / Error Area
         AnimatedVisibility(visible = solveFeedback != SolverFeedback.None) {
             ScanSolveFeedbackCard(
@@ -336,6 +351,128 @@ fun RecognitionReviewContent(
         }
 
         Spacer(modifier = Modifier.height(MathGeniusSpacing.sm))
+    }
+}
+
+@Composable
+private fun AiOcrAssistSection(
+    ocrAiState: OcrAiAssistState,
+    onRequestInterpretation: () -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+    onApplyExpression: (String) -> Unit
+) {
+    val extended = MathGeniusThemeTokens.colors
+    when (ocrAiState) {
+        OcrAiAssistState.Idle -> {
+            MathGeniusSecondaryButton(
+                text = "Ask AI to Interpret OCR Text",
+                leadingIcon = MathGeniusIcons.Sparkles,
+                onClick = onRequestInterpretation,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        OcrAiAssistState.Loading -> {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = extended.cardSurface,
+                border = BorderStroke(1.dp, extended.cardBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    MathGeniusLoadingIndicator(message = "Interpreting extracted text with AI (image not uploaded)...")
+                    TextButton(onClick = onCancel) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        }
+
+        is OcrAiAssistState.Error -> {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = ocrAiState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text("Dismiss")
+                    }
+                }
+            }
+        }
+
+        is OcrAiAssistState.Proposed -> {
+            val res = ocrAiState.result
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = extended.infoBadgeContainer.copy(alpha = 0.5f),
+                border = BorderStroke(1.dp, extended.infoBadgeContent.copy(alpha = 0.3f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MathGeniusStatusIndicator(
+                            label = "AI Suggestion • Confirm Before Solving",
+                            tone = StatusTone.PHASE_INFO
+                        )
+                        TextButton(onClick = onDismiss) {
+                            Text("Dismiss")
+                        }
+                    }
+                    if (res.explanation.isNotBlank()) {
+                        Text(
+                            text = res.explanation,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    res.detectedAmbiguities.forEach { amb ->
+                        Text(
+                            text = "• $amb",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extended.warningBadgeContent
+                        )
+                    }
+                    res.proposedExpression?.let { proposed ->
+                        AssistChip(
+                            onClick = { onApplyExpression(proposed) },
+                            label = { Text("Apply Proposed: $proposed") }
+                        )
+                    }
+                    res.alternatives.forEach { alt ->
+                        AssistChip(
+                            onClick = { onApplyExpression(alt) },
+                            label = { Text("Alternative: $alt") }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

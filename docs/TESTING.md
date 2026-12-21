@@ -1,60 +1,38 @@
-# Math Genius — Testing Strategy & Verification (Phase 3)
+# Math Genius — Testing Strategy & Verification (Phase 4)
 
-## Automated Test Suites
+## Automated Test Suites (74 Automated Tests Total)
 
-1. **Pure-JVM Offline Mathematics Engine & OCR Post-Processor (`:math-core:test` — 29 tests)**
-   - **Phase 2 Regression (23 tests)**:
-     - `ArithmeticAndPowersSolverTest`: BODMAS/PEMDAS, nested parentheses, exact decimals, large integers, integer/negative/zero powers, square/cube roots, radical simplification.
-     - `FractionsAndPercentagesSolverTest`: exact fraction arithmetic, mixed fractions, GCD simplification, decimal↔fraction conversions, percentages, increase/decrease, reverse original value.
-     - `AlgebraAndEquationsSolverTest`: simplification, expansion, factorization, substitution, monomial exponent rules, linear equations (unique, no solution, infinite solutions), quadratic equations (distinct real, repeated, complex, completing the square).
-     - `ParserEdgeCasesAndVerificationTest`: malformed inputs, division by zero, unsupported operations, safety guardrails, negative verifier checks, `MathStepsJsonCodec` round-trip.
-     - `MathExpressionBufferTest` & `MathCategoryAndModeTest`.
-   - **Phase 3 OCR Post-Processing (6 tests — `MathOcrPostProcessorTest`)**:
-     - Safe Unicode math normalization (`−`, `×`, `÷`, `²`, `½`, `¾`, `√`, `∛`).
-     - 2D bounding-box superscript (`x^2`) and subscript (`x_1`) reconstruction.
-     - Stacked fraction reconstruction using both binary horizontal-bar hints (`(x + 2)/4`) and text dash separators (`15/5 → 3`).
-     - Non-mutating visual ambiguity warnings with suggestions (`1/l`, `0/O`, `x/×`, `V/√`).
-     - Multi-line candidate extraction, low-confidence threshold enforcement, empty input safety.
-     - Element-boundary preservation (multi-digit tokens like `15` are never split across narrow glyphs).
+### 1. Django REST Backend (`backend/` — 17 tests)
+Executed with `python manage.py test --verbosity=2` using mocked AI provider adapters (zero external network calls or API keys required):
+- `test_health_and_security.py` (4 tests): `/api/v1/health/` readiness & zero secret exposure, HTTP `413 PAYLOAD_TOO_LARGE` body limit enforcement, `SecretRedactionFilter` API key/Bearer scrubbing, and `core/validators.py` expression safety + Phase 2 scope classification.
+- `test_endpoints_and_validation.py` (8 tests): `/api/v1/ai/understand-question/`, `/api/v1/ai/word-problem/` (supported percentage increase + unsupported calculus), `/api/v1/ai/explain-solution/` (deterministic authority preservation + `EXPLAIN_MISTAKE` attempt validation), `/api/v1/ai/interpret-ocr/` (mandatory `requires_human_confirmation=true` + rejection of inline `data:image/` uploads), provider timeout (`504`), provider failure (`502`), unconfigured key (`503`), malformed JSON/missing keys (`502`), and blank request validation (`400`).
+- `test_provider_adapters.py` (3 tests): `GeminiProviderAdapter` (`store=False`, JSON schema `response_format`, malformed output, timeout, missing key), `OpenAICompatibleProviderAdapter` (HTTP 200, timeout, `AI_PROVIDER=openai` switching), and USD cost estimation.
+- `test_privacy_and_rate_limits.py` (2 tests): Confirms `UsageMetric` stores zero student question text or PII, and `AIBurstRateThrottle` returns HTTP `429 RATE_LIMITED` while keeping `/api/v1/health/` unthrottled.
+- Production security audit: `DJANGO_ENV=production ... python manage.py check --deploy` reports **0 issues / 0 warnings**.
 
-2. **Android JVM Unit, Room Migration, Preprocessor, ViewModel & Compose UI Tests (`:app:testDebugUnitTest` — 18 tests)**
-   - **Phase 3 Additions (8 tests)**:
-     - `ImagePreprocessorTest` (3 tests): bounded two-pass decode + 90° rotation + crop geometry; quality validation flags (`TOO_SMALL`, `LOW_CONTRAST`, `TOO_DARK`); grayscale contrast stretch + horizontal fraction-bar pixel detector.
-     - `AppDatabaseMigrationTest` (1 test): creates real SQLite v1 schema, inserts legacy Phase 2 row, runs `MIGRATION_1_2`, confirms legacy row defaults to `input_source = 'typed'` and new `CAMERA_SCAN` / `GALLERY_IMPORT` rows persist cleanly.
-     - `ScannerViewModelTest` (3 tests): permission-denied fallback + gallery import + rotate + OCR + Phase 2 solve tagged `GALLERY_IMPORT`; ambiguous OCR held for user review without silent solve + suggestion apply tagged `CAMERA_SCAN`; unreadable/blank image transitions safely to `RecognitionError`.
-     - `RecognitionReviewUiTest` (1 test): Compose UI test verifying ambiguity warning chip (`Apply suggestion: 12 + 8`), button state, edit application, and live Phase 2 verified solve (`20`, `Verified`).
-   - **Phase 2 Regression (10 tests)**:
-     - `SolutionDaoTest` (3), `LocalSolutionRepositoryTest` (1), `DataStorePreferencesRepositoryTest` (1), `SolverViewModelTest` (3), `SolutionDetailsViewModelTest` (1), `MathGeniusNavigationAndUiTest` (1, updated to verify Scanner permission-denied fallback + gallery option).
+### 2. Pure-JVM Mathematics Engine & OCR Post-Processor (`:math-core:test` — 29 tests)
+- All 23 Phase 2 deterministic solver, parser, step, and verification regression tests + 6 Phase 3 `MathOcrPostProcessorTest` tests pass without regression.
 
-3. **Android Instrumented Real Offline ML Kit & Room Suite (`:app:connectedDebugAndroidTest` / `am instrument` in Airplane Mode — 3 tests)**
-   - `AppDatabaseInstrumentedTest`: Android SQLite runtime verification.
-   - `MlKitOfflineMathOcrInstrumentedTest`:
-     - Runs **10 real rendered equation JPEGs** through bundled offline ML Kit v2 + `ImagePreprocessor` + `MathOcrPostProcessor` + Phase 2 `OfflineMathematicsSolver` with Airplane Mode enabled (`10/10` recognized, `9/10` solved automatically without manual edits, including stacked `(12 + 8) / (4 + 0) → 5`).
-     - Probes boundary cases (`probe_detached_superscript_x2`, `probe_isolated_stacked_3_over_4`) to document honest limits without hardcoding.
-     - Verifies blank unreadable image returns `NoMathDetected` cleanly and runs **5× repeated `2400×1200` scans** verifying bounded Java heap stability (`8.3 MB → 27.8 MB`).
+### 3. Android JVM Unit, Networking, Mathematical Safety & Compose UI (`:app:testDebugUnitTest` — 25 tests)
+- **Phase 4 Additions (7 tests)**:
+  - `RetrofitOnlineAiServiceTest` (2 tests, real OkHttp `MockWebServer`): JSON serialization/deserialization across all 5 `/api/v1/` endpoints, text-only OCR request assertion, release HTTPS-only guard, empty URL `NotConfigured`, HTTP `429`/`503`, malformed JSON `InvalidResponse`, socket `Timeout`, and coroutine `CancellationException` handling.
+  - `AiTutorRepositorySafetyTest` (3 tests — **Mathematical Safety Firewall**): proves AI-formulated word problem (`15% increase of 200`) computes exact `230` (`VERIFIED`) locally even when LLM prose states a wrong number (`245`); proves malformed (`2x ++ = ??`), division-by-zero (`10/(5-5)`), and unsupported calculus (`derivative(sin(x))`) LLM expressions NEVER receive `VERIFIED`; proves offline solving continues independently when backend is unreachable.
+  - `AiAssistantViewModelAndUiTest` (2 tests): end-to-end Compose UI test of `AskAiScreen` (word problem → local `230` + `Verified` + `Computed Locally`, `Give Hint` withholding answer, timeout error fallback) and `SolutionDetailsScreen` (AI Tutor Explanations displayed without altering verified `x = 5`).
+- **Phase 1–3 Regression (18 tests)**: `AppDatabaseMigrationTest`, `SolutionDaoTest`, `LocalSolutionRepositoryTest`, `DataStorePreferencesRepositoryTest`, `ImagePreprocessorTest`, `ScannerViewModelTest`, `RecognitionReviewUiTest`, `SolverViewModelTest`, `SolutionDetailsViewModelTest`, `MathGeniusNavigationAndUiTest`.
+
+### 4. Android Instrumented Real Offline ML Kit & Room Suite (`:app:connectedDebugAndroidTest` — 3 tests)
+- `AppDatabaseInstrumentedTest` (1) and `MlKitOfflineMathOcrInstrumentedTest` (2) verified in Airplane Mode on `Pixel_4_API_30` (compile-verified cleanly in Phase 4 via `:app:assembleDebugAndroidTest`).
 
 ---
 
 ## Commands
 
 ```bash
+# 1. Backend tests & production deploy security check
+cd backend && .venv/bin/python manage.py test --verbosity=2
+cd backend && DJANGO_ENV=production DJANGO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" DJANGO_ALLOWED_HOSTS="api.example.com" .venv/bin/python manage.py check --deploy
+
+# 2. Android unit, safety, Retrofit & Compose UI tests + Lint + APKs
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-
-# Pure-JVM math engine & OCR post-processor tests
-./gradlew :math-core:test
-
-# Android JVM unit, Room migration, preprocessor, ViewModel, and Compose UI tests
-./gradlew :app:testDebugUnitTest
-
-# Android Lint static analysis
-./gradlew :app:lintDebug
-
-# Build debug & androidTest APKs
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
-
-# Verify APK permissions (confirm zero INTERNET / ACCESS_NETWORK_STATE)
-~/Library/Android/sdk/build-tools/36.0.0/aapt2 dump permissions app/build/outputs/apk/debug/app-debug.apk
-
-# Run instrumented tests on emulator/device (also runnable inside Airplane Mode via am instrument)
-./gradlew :app:connectedDebugAndroidTest
+./gradlew :math-core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
 ```

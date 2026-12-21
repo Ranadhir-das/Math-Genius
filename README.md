@@ -2,68 +2,57 @@
 
 **Your Intelligent Mathematics Companion.**
 
-Math Genius is an **offline-first** Android mathematics-solving and learning application built with **Kotlin**, **Jetpack Compose**, **Material 3**, **MVVM + Clean Architecture**, **Room**, **Preferences DataStore**, **CameraX**, and bundled on-device **Google ML Kit Text Recognition v2**, optimized for Android phones with **3GB–4GB RAM** running **Android 8.0 (API 26)+**.
+Math Genius is an **offline-first** Android mathematics-solving and learning application with an optional **Django REST AI Intelligence backend**, built with **Kotlin**, **Jetpack Compose**, **Material 3**, **MVVM + Clean Architecture**, **Room**, **Preferences DataStore**, **CameraX**, bundled on-device **Google ML Kit Text Recognition v2**, **Retrofit + OkHttp**, and **Python / Django REST Framework**, optimized for Android phones with **3GB–4GB RAM** running **Android 8.0 (API 26)+**.
 
-> **Current Stage:** **Phase 3 — Camera Scanning & Offline Mathematical OCR** (Complete).
-> Scan printed math questions with the live camera or import existing photos from the gallery, crop and rotate, review and correct recognized notation with ambiguity warnings, and solve offline through the Phase 2 engine with verified step-by-step explanations and Room history—requiring **zero `INTERNET` permissions**, **zero cloud OCR**, **zero cloud AI**, and **zero bundled LLMs**.
+> **Current Stage:** **Phase 4 — Online AI Intelligence & Backend Integration** (Complete).
+> Adds a provider-independent Django REST backend (`backend/`) and Android `OnlineAIService` integration for natural-language math understanding, word-problem formulation, educational step explanations, hints, and text-only OCR interpretation—while keeping `:math-core` as the sole deterministic authority for supported calculations and independent answer verification.
 
 ---
 
 ## Implemented Capabilities
 
+### Phase 4 — Online AI Intelligence & Django REST Backend
+- **Provider-Independent Django REST Backend (`backend/`)**: Versioned `/api/v1/` API (`health`, `understand-question`, `word-problem`, `explain-solution`, `interpret-ocr`) with swappable provider adapters (primary: Google Gemini `gemini-4-hydrogen` / `gemini-3.5-flash-lite` via official `google-genai` Interactions API with `store=False`; secondary: OpenAI-compatible adapter).
+- **Natural-Language & Word-Problem Pipeline**: Extracts known values, unknown variables, and validated mathematical expressions; hands supported expressions directly to `:math-core`'s offline solver and independent `OfflineAnswerVerifier` (never letting an LLM forge a green `Verified` status).
+- **Educational AI Tutor**: One-tap explanations inside Solution Details (`Explain This Step`, `Simpler Language`, `Why This Formula?`, `Another Example`, `Give Hint`, and `Explain My Mistake` with student attempt input).
+- **Text-Only OCR Interpretation**: Explicit `Ask AI to Interpret OCR Text` option in the Scanner Review screen sends **only extracted OCR text** (never raw camera photos) and proposes user-confirmed corrections without silent overwrite.
+- **Security, Privacy & Cost Controls**: Zero API keys on Android, zero mandatory accounts, strict HTTPS in release (`network_security_config.xml`), per-IP rate limiting, 32 KiB body limit, secret log redaction, and anonymous token/cost metrics (`UsageMetric`) storing zero student question text.
+
 ### Phase 3 — Offline Camera Scanning & Mathematical OCR
-- **Live CameraX Capture**: Framing guide, shutter capture, hardware-gated flash toggle, camera-unavailable and permission-denied fallback states. Runtime `CAMERA` permission is requested only when entering the Scanner.
-- **Gallery Photo Import**: Android Photo Picker (`PickVisualMedia`) with **zero storage permissions**, usable even when camera permission is denied.
-- **Crop, Rotate & Low-RAM Preprocessing**: Bounded two-pass image decoding (`maxEdgePx = 1600`), EXIF + manual 90° rotation, aspect-ratio-preserving draggable crop frame (`Equation Strip` / `Full Image` presets), quality validation (size, luminance, contrast, Laplacian blur), grayscale + 2–98% histogram contrast enhancement, edge-preserving 3×3 denoise, and horizontal fraction-bar detection.
-- **Bundled Offline OCR + 2D Math Post-Processor**: `com.google.mlkit:text-recognition:16.0.1` (offline from first launch, zero model download) combined with pure-JVM `:math-core` `MathOcrPostProcessor` for element-boundary preservation, superscript/subscript geometry, stacked fractions, safe Unicode normalization, multi-line selection, real non-fabricated confidence, and non-mutating visual ambiguity warnings (`1/l`, `0/O`, `x/×`, `V/√`) with one-tap suggestions.
-- **Recognition Preview & Correction**: Side-by-side cropped thumbnail, confidence/latency indicators, ambiguity quick-fix chips, multi-line selector, cursor-aware `MathExpressionBuffer` editor + math symbol bar, `Recrop`/`Rotate`/`Retake`, and direct handoff to Phase 2 solving.
-- **Source Tracking (Room v1 → v2)**: Non-destructive migration `MIGRATION_1_2` adds `input_source` (`Typed`, `Camera Scan`, `Gallery Import`) across History and Solution Details.
+- Live CameraX capture, zero-permission Android Photo Picker gallery import, interactive crop/rotate, low-RAM preprocessing, bundled offline ML Kit v2 + `:math-core` 2D math post-processor, and Room v1 → v2 `input_source` tracking (`Typed`, `Camera Scan`, `Gallery Import`).
 
-### Phase 2 — Offline Mathematics Engine (Single Solving Engine)
-- **Arithmetic**: `+`, `−`, `×`, `÷`, exact decimals (`0.1 + 0.2 = 0.3`), negative numbers, BODMAS/PEMDAS, nested parentheses.
-- **Fractions**: Exact rational arithmetic (`1/2 + 1/3 = 5/6`), fraction division, mixed fractions, GCD simplification, decimal ↔ fraction conversion, equivalent fractions.
-- **Percentages**: `20% of 150`, percentage increase/decrease, original-value recovery, fraction & decimal conversion.
-- **Algebra**: Like-term simplification, bracket expansion, factorization, algebraic substitution, rational coefficients, monomial exponent rules.
-- **Linear & Quadratic Equations**: Single-variable linear equations (including no-solution and infinite-solution cases) and quadratics (discriminant, factorization, completing the square, quadratic formula, distinct/repeated/complex roots).
-- **Powers & Roots**: Integer/negative/zero exponents, square roots, cube roots, radical simplification (`√72 = 6√2`, `∛54 = 3∛2`).
-- **Interactive Step-by-Step Viewer**: Step through solutions with **Previous**, **Next Step**, **Restart**, **Show All**, formulas, and independent **Verification Status**.
-
----
-
-## Known Limitations & Boundaries (Phase 3)
-
-- **Handwriting & Complex 2D LaTeX**: Bundled ML Kit Latin OCR is optimized for clean printed text; messy handwriting, isolated single-digit stacked fractions (e.g., lone `3` over `4`), detached tiny superscripts, matrices, limits, and integrals may require quick manual edits in the Recognition Preview screen.
-- **Not Implemented Yet (Phase 4+)**: Trigonometry, logarithms, calculus, geometry, statistics, probability, inequalities, multi-variable systems, cloud OCR, optional online AI tutoring, and backend services.
+### Phase 2 — Offline Mathematics Engine (Authoritative Local Solver)
+- Exact offline solving and independent verification for Arithmetic, Fractions, Percentages, Algebra, Linear Equations, Quadratic Equations, and Powers & Roots with interactive step-by-step walkthroughs.
 
 ---
 
 ## Build & Run Instructions
 
-### Prerequisites
-- **Android Studio** `2025.2+` (supporting AGP `8.13.1`)
-- **JDK 17 or JDK 21** (on macOS with system JDK 24+, set `JAVA_HOME` to Android Studio's bundled JBR 21)
-- **Android SDK** with platform **API 36** installed
-
-### CLI Commands
+### Android App
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
-# Run all math engine, OCR post-processor, Room migration, preprocessor, ViewModel, and Compose UI tests
+# Run all math-core + Android unit, Room, Retrofit/MockWebServer, safety & Compose UI tests
 ./gradlew :math-core:test :app:testDebugUnitTest
 
 # Run Android Lint
 ./gradlew :app:lintDebug
 
-# Generate debug APK (universal 4-ABI debug build)
+# Build debug APK (defaults to http://10.0.2.2:8000/ for local Django emulator testing)
 ./gradlew :app:assembleDebug
-
-# Run real offline ML Kit OCR & Room instrumented tests on device/emulator
-./gradlew :app:connectedDebugAndroidTest
 ```
 
-Debug APK output:
-```text
-app/build/outputs/apk/debug/app-debug.apk
+### Django REST Backend (`backend/`)
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+# Set GEMINI_API_KEY in backend/.env locally (never commit .env)
+python manage.py migrate
+python manage.py test
+python manage.py runserver 0.0.0.0:8000
 ```
 
 ---
@@ -72,3 +61,5 @@ app/build/outputs/apk/debug/app-debug.apk
 - [Architecture Guide](docs/ARCHITECTURE.md)
 - [Development Roadmap](docs/ROADMAP.md)
 - [Testing & Verification](docs/TESTING.md)
+- [Backend Deployment Guide](docs/DEPLOYMENT.md)
+- [Backend README](backend/README.md)

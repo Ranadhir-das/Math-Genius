@@ -61,5 +61,6 @@ data class UserPreferences(
     val language: AppLanguage = AppLanguage.ENGLISH,
     val hapticFeedbackEnabled: Boolean = true,
     val compactKeypadLayout: Boolean = false,
-    val showCategoryDescriptions: Boolean = true
+    val showCategoryDescriptions: Boolean = true,
+    val aiBackendBaseUrl: String = ""
 )

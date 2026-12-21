@@ -75,7 +75,11 @@ fun ScannerScreen(
     onNavigateBack: () -> Unit,
     onOpenSolver: () -> Unit,
     onOpenSolutionDetails: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRequestAiOcrInterpretation: () -> Unit = {},
+    onCancelAiOcrInterpretation: () -> Unit = {},
+    onDismissAiOcrState: () -> Unit = {},
+    onApplyAiProposedExpression: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -222,8 +226,13 @@ fun ScannerScreen(
                             useSystemKeyboard = uiState.useSystemKeyboard,
                             hapticFeedbackEnabled = uiState.hapticFeedbackEnabled,
                             solveFeedback = uiState.solveFeedback,
+                            ocrAiState = uiState.ocrAiState,
                             onSelectCandidateLine = onSelectCandidateLine,
                             onApplySuggestion = onApplySuggestion,
+                            onRequestAiOcrInterpretation = onRequestAiOcrInterpretation,
+                            onCancelAiOcrInterpretation = onCancelAiOcrInterpretation,
+                            onDismissAiOcrState = onDismissAiOcrState,
+                            onApplyAiProposedExpression = onApplyAiProposedExpression,
                             onTokenClick = onTokenClick,
                             onExpressionValueChange = onExpressionValueChange,
                             onBackspace = onBackspace,

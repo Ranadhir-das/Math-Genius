@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +67,8 @@ fun SolverScreen(
     onSolveClick: () -> Unit,
     onDismissFeedback: () -> Unit,
     onOpenSolutionDetails: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenAskAi: () -> Unit = {}
 ) {
     val keyHeight = if (uiState.compactKeypadLayout) 36.dp else 41.dp
     val scrollState = rememberScrollState()
@@ -107,11 +110,24 @@ fun SolverScreen(
             )
         }
 
-        // Topic hint strip
+        // Topic hint strip + explicit Ask AI shortcut
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs),
             contentPadding = PaddingValues(vertical = 2.dp)
         ) {
+            item(key = "ask_ai_shortcut") {
+                AssistChip(
+                    onClick = onOpenAskAi,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = MathGeniusIcons.Sparkles,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text("Ask AI") }
+                )
+            }
             item(key = "auto_topic") {
                 FilterChip(
                     selected = uiState.selectedCategory == null,

@@ -44,7 +44,12 @@ object MathGeniusViewModelFactories {
     }
 
     fun settingsFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
-        initializer { SettingsViewModel(container.preferencesRepository) }
+        initializer {
+            SettingsViewModel(
+                preferencesRepository = container.preferencesRepository,
+                aiTutorRepository = container.aiTutorRepository
+            )
+        }
     }
 
     fun solutionDetailsFactory(
@@ -54,7 +59,8 @@ object MathGeniusViewModelFactories {
         initializer {
             SolutionDetailsViewModel(
                 solutionId = solutionId,
-                solutionRepository = container.solutionRepository
+                solutionRepository = container.solutionRepository,
+                aiTutorRepository = container.aiTutorRepository
             )
         }
     }
@@ -65,7 +71,16 @@ object MathGeniusViewModelFactories {
                 preferencesRepository = container.preferencesRepository,
                 recognizer = container.offlineQuestionRecognizer,
                 mathematicsSolver = container.mathematicsSolver,
-                solutionRepository = container.solutionRepository
+                solutionRepository = container.solutionRepository,
+                aiTutorRepository = container.aiTutorRepository
+            )
+        }
+    }
+
+    fun aiAssistantFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            AiAssistantViewModel(
+                aiTutorRepository = container.aiTutorRepository
             )
         }
     }

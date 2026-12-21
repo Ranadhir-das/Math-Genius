@@ -20,6 +20,7 @@ import com.mathgenius.app.domain.model.AppLanguage
 import com.mathgenius.app.domain.model.SolutionRecord
 import com.mathgenius.app.domain.model.ThemePreference
 import com.mathgenius.app.domain.model.UserPreferences
+import com.mathgenius.app.domain.repository.AiTutorRepository
 import com.mathgenius.app.domain.repository.PreferencesRepository
 import com.mathgenius.app.domain.repository.SolutionRepository
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusTheme
@@ -195,6 +196,13 @@ class MathGeniusNavigationAndUiTest {
                 RecognitionOutcome.NoMathDetected("Test stub")
         }
         override val onlineAIService: OnlineAIService? = null
+        override val aiTutorRepository: AiTutorRepository by lazy {
+            AiTutorRepository(
+                onlineAiService = onlineAIService,
+                mathematicsSolver = mathematicsSolver,
+                solutionRepository = solutionRepository
+            )
+        }
         override val connectivityMonitor: ConnectivityMonitor? = null
     }
 }

@@ -37,6 +37,7 @@ class DataStorePreferencesRepository(
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback_enabled")
         val COMPACT_KEYPAD = booleanPreferencesKey("compact_keypad_layout")
         val SHOW_CATEGORY_DESCRIPTIONS = booleanPreferencesKey("show_category_descriptions")
+        val AI_BACKEND_BASE_URL = stringPreferencesKey("ai_backend_base_url")
     }
 
     override val userPreferences: Flow<UserPreferences> = dataStore.data
@@ -53,7 +54,8 @@ class DataStorePreferencesRepository(
                 language = AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE]),
                 hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
                 compactKeypadLayout = prefs[Keys.COMPACT_KEYPAD] ?: false,
-                showCategoryDescriptions = prefs[Keys.SHOW_CATEGORY_DESCRIPTIONS] ?: true
+                showCategoryDescriptions = prefs[Keys.SHOW_CATEGORY_DESCRIPTIONS] ?: true,
+                aiBackendBaseUrl = prefs[Keys.AI_BACKEND_BASE_URL].orEmpty()
             )
         }
 
@@ -84,6 +86,12 @@ class DataStorePreferencesRepository(
     override suspend fun setShowCategoryDescriptions(show: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.SHOW_CATEGORY_DESCRIPTIONS] = show
+        }
+    }
+
+    override suspend fun setAiBackendBaseUrl(url: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.AI_BACKEND_BASE_URL] = url.trim()
         }
     }
 }

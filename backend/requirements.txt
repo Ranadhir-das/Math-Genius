@@ -1,0 +1,9 @@
+Django>=5.1,<5.3
+djangorestframework>=3.15.2,<3.17
+django-cors-headers>=4.6.0,<5.0
+python-dotenv>=1.0.1,<2.0
+google-genai>=3.8.0,<5.0
+httpx>=0.28.0,<1.0
+gunicorn>=23.0.0,<24.0
+whitenoise>=6.8.2,<7.0
+dj-database-url>=2.3.0,<3.0

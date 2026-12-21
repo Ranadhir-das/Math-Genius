@@ -59,6 +59,7 @@ fun HomeScreen(
     uiState: HomeUiState,
     onScanQuestionClick: () -> Unit,
     onTypeQuestionClick: () -> Unit,
+    onAskAiClick: () -> Unit,
     onCategoryClick: (MathCategory) -> Unit,
     onHistoryClick: () -> Unit,
     onFormulaLibraryClick: () -> Unit,
@@ -91,10 +92,21 @@ fun HomeScreen(
             }
 
             item(key = "quick_tools", contentType = "quick_tools") {
-                QuickNavigationRow(
-                    onHistoryClick = onHistoryClick,
-                    onFormulaLibraryClick = onFormulaLibraryClick
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.sm)) {
+                    QuickNavigationRow(
+                        onHistoryClick = onHistoryClick,
+                        onFormulaLibraryClick = onFormulaLibraryClick
+                    )
+                    QuickShortcutCard(
+                        title = "Ask AI Tutor",
+                        subtitle = "Word problems, hints & plain-English explanations (verified locally)",
+                        icon = MathGeniusIcons.Sparkles,
+                        iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        onClick = onAskAiClick,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             item(key = "categories_heading", contentType = "section_heading") {

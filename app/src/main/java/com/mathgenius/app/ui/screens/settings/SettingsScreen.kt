@@ -19,6 +19,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -27,6 +28,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -35,11 +40,14 @@ import androidx.compose.ui.unit.dp
 import com.mathgenius.app.BuildConfig
 import com.mathgenius.app.domain.model.AppLanguage
 import com.mathgenius.app.domain.model.ThemePreference
+import com.mathgenius.app.ui.designsystem.components.MathGeniusPrimaryButton
+import com.mathgenius.app.ui.designsystem.components.MathGeniusSecondaryButton
 import com.mathgenius.app.ui.designsystem.components.MathGeniusStatusIndicator
 import com.mathgenius.app.ui.designsystem.components.StatusTone
 import com.mathgenius.app.ui.designsystem.icons.MathGeniusIcons
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusSpacing
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusThemeTokens
+import com.mathgenius.app.ui.viewmodel.BackendHealthUiState
 import com.mathgenius.app.ui.viewmodel.SettingsUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,9 +60,14 @@ fun SettingsScreen(
     onHapticFeedbackChanged: (Boolean) -> Unit,
     onCompactKeypadChanged: (Boolean) -> Unit,
     onShowCategoryDescriptionsChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSaveAiBackendUrl: (String) -> Unit = {},
+    onTestBackendConnection: () -> Unit = {}
 ) {
     val prefs = uiState.preferences
+    var urlDraft by remember(uiState.effectiveBackendUrl) {
+        mutableStateOf(uiState.effectiveBackendUrl)
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -181,6 +194,80 @@ fun SettingsScreen(
                     checked = prefs.showCategoryDescriptions,
                     onCheckedChange = onShowCategoryDescriptionsChanged
                 )
+            }
+
+            SettingsSectionCard(
+                title = "Online AI Backend (Optional)",
+                subtitle = "Connect to the Math Genius Django REST API for word problems and AI explanations"
+            ) {
+                Column(
+                    modifier = Modifier.padding(MathGeniusSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.sm)
+                ) {
+                    OutlinedTextField(
+                        value = urlDraft,
+                        onValueChange = { urlDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Backend Base URL") },
+                        placeholder = { Text("https://api.example.com/") }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs)
+                    ) {
+                        MathGeniusSecondaryButton(
+                            text = "Save URL",
+                            onClick = { onSaveAiBackendUrl(urlDraft) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MathGeniusPrimaryButton(
+                            text = "Test Connection",
+                            onClick = onTestBackendConnection,
+                            isLoading = uiState.backendHealth is BackendHealthUiState.Checking,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    when (val health = uiState.backendHealth) {
+                        BackendHealthUiState.Idle -> Unit
+                        BackendHealthUiState.Checking -> {
+                            Text(
+                                text = "Checking /api/v1/health/...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        is BackendHealthUiState.Connected -> {
+                            val statusLabel = if (health.health.aiConfigured) {
+                                "Connected • ${health.health.aiProvider} (${health.health.aiModel})"
+                            } else {
+                                "Backend Online • Provider Key Pending"
+                            }
+                            MathGeniusStatusIndicator(
+                                label = statusLabel,
+                                tone = if (health.health.aiConfigured) StatusTone.OFFLINE_READY else StatusTone.WARNING,
+                                icon = MathGeniusIcons.Check
+                            )
+                        }
+                        is BackendHealthUiState.Unavailable -> {
+                            MathGeniusStatusIndicator(
+                                label = "Backend Unavailable",
+                                tone = StatusTone.WARNING,
+                                icon = MathGeniusIcons.Info
+                            )
+                            Text(
+                                text = health.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Text(
+                        text = "No API keys are stored on Android. Camera photos are never uploaded automatically, and offline solving always works independently.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             SettingsSectionCard(
