@@ -1,129 +1,113 @@
-# Math Genius — Architecture Guide (Phase 5)
+# Math Genius — Architecture Guide (Phase 6)
 
 ## 1. Architectural Principles
 
-Math Genius follows **MVVM + Clean Architecture** on Android coupled with a decoupled, provider-independent **Django REST Framework** backend (`backend/`) and an **intelligent online/offline switching layer**:
+Math Genius follows **MVVM + Clean Architecture** on Android coupled with a pure-JVM deterministic `:math-core` module, a reactive Phase 5 online/offline switching layer, and an optional provider-independent **Django REST Framework** backend (`backend/`):
 
-1. **Deterministic Calculation Authority (`:math-core`)**: An LLM interprets natural-language questions, translates word problems, and generates educational explanations — it **never replaces** `:math-core`. All supported calculations and independent answer verification remain exclusively on-device inside `OfflineMathematicsSolver` + `OfflineAnswerVerifier`.
-2. **Mathematical Safety Firewall (`AiTutorRepository` + `IntelligentMathOrchestrator`)**: Every candidate expression returned by the AI backend is validated on the server (`core/validators.py`) AND executed through `:math-core` locally on Android. Unsupported or malformed LLM expressions are explicitly surfaced as `UNABLE_TO_VERIFY` / `NOT_VERIFIED` ("AI Explanation Only") — green `VERIFIED` is never rendered from an LLM response alone.
-3. **Network State ≠ Backend Readiness**: Device connectivity (`AndroidConnectivityMonitor`) is strictly separated from Math Genius backend reachability (`DefaultBackendReachabilityManager`). Wi-Fi/mobile data alone never assumes the Django server or its LLM provider key is available.
-4. **Backend-Only Secrets & Privacy**: All LLM credentials (`GEMINI_API_KEY` / `OPENAI_API_KEY`) live strictly in backend environment variables. Android contains zero provider keys, uses zero mandatory accounts, sends zero requests in **Offline Only** mode, sends only extracted text (never raw camera photos) to `/api/v1/ai/interpret-ocr/`, and enforces HTTPS-only transport in release builds via `network_security_config.xml`.
+1. **Pure-JVM Deterministic Engine (`:math-core`)**: All Phase 2 core mathematics and Phase 6 Geometry & Advanced Mathematics processors run 100% offline in pure Kotlin/JVM with **zero Android, Compose, network, or external CAS dependencies**. Exact `Rational`, `SimplifiedRadical`, and `BigInteger` arithmetic is used wherever exact representations exist; approximations are explicitly prefixed with `≈` and verified with `APPROXIMATELY_VERIFIED` rather than falsely claiming exact equivalence.
+2. **Modular Topic Separation**: Every geometry domain and advanced topic lives in its own independently testable processor emitting structured `MathStep` explanations, optional `GeometryDiagramData` / `NumberLineData`, and genuine independent verification results.
+3. **Structured Diagram & Persistence Design (Zero Schema Migration)**: Geometry diagrams and inequality number lines are produced as pure-Kotlin data models inside `:math-core`, serialized into Room's existing `solution_steps_json` column via zero-dependency `MathStepsJsonCodec`, and rendered natively on Android via Jetpack Compose `Canvas` (`InteractiveGeometryDiagramCard`, `NumberLineCard`). Existing Room v1 → v2 schemas (`1.json`, `2.json`) remain untouched and 100% backward compatible.
+4. **Online/Offline & Mathematical Safety Firewall**: Supported Phase 2 & Phase 6 topics solve completely offline across `Automatic`, `Offline Only`, and `Online Preferred` modes. Unsupported topics (e.g., Calculus derivatives/integrals/limits, complex multi-term trig equations, degree ≥ 3 polynomials) return honest `UNSUPPORTED_OPERATION` / `Online assistance required` notices and never display a fabricated green `VERIFIED` state.
 
 ---
 
-## 2. Repository Layout
+## 2. Repository Layout (Phase 6 Additions Highlighted)
 
 ```text
 MathGenius/
-├── math-core/                     # Pure Kotlin/JVM module (zero Android/network imports)
+├── math-core/                     # Pure Kotlin/JVM module (zero Android/network/3P CAS deps)
 │   └── src/main/kotlin/com/mathgenius/math/
 │       ├── contract/              # MathematicsSolver, QuestionParser, StepGenerator, AnswerVerifier
-│       ├── model/                 # MathCategory, SolvingMode, QuestionSource, MathInputModel, MathEngineModels
-│       ├── ocr/                   # OcrModels, MathOcrPostProcessor (2D layout & ambiguity analysis)
-│       └── engine/                # Exact Rational/Radical/Polynomial, parser, solvers, steps, verifier, JSON codec
+│       ├── model/                 # MathCategory, MathEngineModels (+ geometryDiagram, numberLine), MathInputModel
+│       ├── geometry/              # [Phase 6] GeometryModels, GeometryFormatting, GeometryEngine,
+│       │                          #   AnglesAndLinesSolver, TriangleGeometrySolver, PolygonGeometrySolver,
+│       │                          #   CircleGeometrySolver, CoordinateGeometrySolver
+│       ├── ocr/                   # OcrModels, MathOcrPostProcessor
+│       └── engine/
+│           ├── OfflineMathematicsSolver.kt  # Unified router across Phase 2 + Phase 6 processors
+│           ├── advanced/          # [Phase 6] TrigonometrySolver, LinearSystemSolver, InequalitySolver,
+│           │                      #   LogExpSolver, MatrixSolver, SequenceSeriesSolver, StatisticsProbabilitySolver
+│           ├── number/            # Rational, SimplifiedRadical, Polynomial, ComplexNumber
+│           ├── parser/            # MathTokenizer, MathExpressionParser, MathAst, OfflineQuestionParser
+│           ├── evaluator/         # NumericEvaluator
+│           ├── solver/            # EquationSolver, FractionOperationSolver, PercentageSolver
+│           ├── symbolic/          # SymbolicAlgebraProcessor
+│           ├── steps/             # OfflineStepGenerator
+│           ├── verification/      # OfflineAnswerVerifier & IndependentAstEvaluator
+│           └── serialization/     # MathStepsJsonCodec (encodes steps, verification, diagrams & number lines)
 │
 ├── app/                           # Android Jetpack Compose application (minSdk 26, compileSdk 36)
-│   ├── schemas/                   # Exported Room schemas (1.json, 2.json — unchanged in Phase 5)
-│   └── src/
-│       ├── debug/res/xml/network_security_config.xml  # Cleartext allowed ONLY for 10.0.2.2/localhost
-│       └── main/
-│           ├── res/xml/network_security_config.xml    # Strict HTTPS-only in release
-│           └── java/com/mathgenius/app/
-│               ├── di/AppContainer.kt                 # Lazy DI wiring offline engine, OCR, connectivity, reachability & orchestrator
-│               ├── domain/
-│               │   ├── contract/                      # OnlineAIService, OfflineQuestionRecognizer, ConnectivityMonitor
-│               │   ├── model/                         # SolutionRecord, UserPreferences (+ SolvingModePreference), AppAvailabilityStatus
-│               │   ├── orchestrator/                  # IntelligentMathOrchestrator (3-mode routing, fallback & history deduplication)
-│               │   └── repository/                    # SolutionRepository, PreferencesRepository, AiTutorRepository
-│               ├── data/
-│               │   ├── local/                         # Room AppDatabase v2 + MIGRATION_1_2
-│               │   ├── network/                       # AndroidConnectivityMonitor, DefaultBackendReachabilityManager
-│               │   ├── ocr/                           # ImagePreprocessor, MlKitOfflineQuestionRecognizer
-│               │   ├── preferences/                   # DataStorePreferencesRepository (+ solving_mode_preference)
-│               │   └── remote/                        # MathGeniusAiApi, AiApiDtos, RetrofitOnlineAiService
-│               └── ui/
-│                   ├── designsystem/components/       # Shared M3 components + live AppAvailabilityBadge
-│                   ├── screens/home/                  # Dashboard with compact live availability badge
-│                   ├── screens/solver/                # Orchestrated local/hybrid solving + fallback & unsupported notices
-│                   ├── screens/ai/AskAiScreen.kt      # Natural-language, word problems, offline local fallback & honest notices
-│                   ├── screens/details/               # Deterministic steps + mode/connectivity-gated AI Tutor Explanations
-│                   ├── screens/scanner/               # Offline CameraX + Crop + Review (+ mode-gated text-only AI OCR assist)
-│                   └── screens/settings/              # Theme, Solving Mode selector (Automatic / Offline Only / Online Preferred), Backend URL
+│   ├── schemas/                   # Exported Room schemas (1.json, 2.json — unchanged in Phase 6)
+│   └── src/main/java/com/mathgenius/app/
+│       ├── di/AppContainer.kt
+│       ├── domain/
+│       │   ├── contract/          # OnlineAIService, OfflineQuestionRecognizer, ConnectivityMonitor
+│       │   ├── model/             # SolutionRecord, UserPreferences, AppAvailabilityStatus
+│       │   ├── orchestrator/      # IntelligentMathOrchestrator (Phase 5 + Phase 6 offline-first routing)
+│       │   └── repository/        # SolutionRepository, PreferencesRepository, AiTutorRepository
+│       ├── data/
+│       │   ├── local/             # Room AppDatabase v2 + MIGRATION_1_2
+│       │   ├── network/           # AndroidConnectivityMonitor, DefaultBackendReachabilityManager
+│       │   ├── ocr/               # ImagePreprocessor, MlKitOfflineQuestionRecognizer
+│       │   ├── preferences/       # DataStorePreferencesRepository
+│       │   └── remote/            # MathGeniusAiApi, RetrofitOnlineAiService
+│       └── ui/
+│           ├── designsystem/components/
+│           │   ├── GeometryDiagramCanvas.kt  # [Phase 6] Interactive Compose Canvas geometry renderer
+│           │   ├── NumberLineCanvas.kt       # [Phase 6] Compose Canvas inequality number line
+│           │   └── MathGeniusComponents.kt   # Shared M3 components + AppAvailabilityBadge
+│           ├── screens/formulas/  # [Phase 6] Populated offline FormulaCatalog & FormulaLibraryScreen
+│           ├── screens/category/  # CategoryOverviewScreen with active status & quick examples
+│           ├── screens/solver/    # SolverScreen with topic templates + live diagram/number-line preview
+│           ├── screens/details/   # SolutionDetailsScreen with step-synced interactive geometry diagrams
+│           ├── screens/ai/        # AskAiScreen
+│           ├── screens/scanner/   # Offline CameraX + ML Kit OCR Review
+│           └── screens/settings/  # Theme, Solving Mode selector & Backend configuration
 │
-└── backend/                       # Independent Python / Django REST Framework service
-    ├── manage.py
-    ├── requirements.txt
-    ├── .env.example
-    ├── mathgenius_backend/        # Base, development & hardened HTTPS production settings
-    ├── core/                      # RequestID & 32 KiB size middleware, DRF throttling, secret log filter, expression validator, anonymous UsageMetric
-    ├── ai_service/                # AIProviderAdapter ABC, GeminiProviderAdapter, OpenAICompatibleProviderAdapter, JSON schemas, cost estimator
-    ├── question_parser/           # QuestionUnderstandingService, WordProblemService, OcrInterpretationService
-    ├── solution_explainer/        # SolutionExplainerService (6 educational tutoring modes)
-    └── api/                       # Versioned `/api/v1/` endpoints, serializers & automated test suite
+└── backend/                       # Independent Python / Django REST Framework service (Phase 4)
 ```
 
 ---
 
-## 3. Connectivity & Backend Reachability Architecture (Phase 5)
+## 3. Geometry Diagram Architecture (Phase 6)
 
-### A. `AndroidConnectivityMonitor`
-- Uses `ConnectivityManager.registerDefaultNetworkCallback` (API 26+) inside a cold `callbackFlow`, exposed through `.distinctUntilChanged().shareIn(scope, SharingStarted.WhileSubscribed(5_000L), replay = 1)`.
-- Unregisters the `NetworkCallback` automatically in `awaitClose` once no UI collectors remain (zero leaked callbacks, zero background services, zero polling loops).
-- Requires **ONLY** `android.permission.ACCESS_NETWORK_STATE` — zero location or phone-state permissions.
-- Conservative classification (`classifyCapabilities`): requires BOTH `NET_CAPABILITY_INTERNET` and `NET_CAPABILITY_VALIDATED` so airplane mode, dead Wi-Fi routers, and unauthenticated captive portals immediately report `ConnectivityStatus.OFFLINE` rather than issuing doomed cloud requests.
-- On `onLost`, re-queries `cm.activeNetwork` so Wi-Fi → mobile data handover transitions cleanly to `ONLINE_METERED` without flashing false `OFFLINE` states.
+1. **Structured Math-Core Output**: Each geometry solver computes exact mathematical coordinates (`Point2D`) and emits a `GeometryDiagramData` model containing `points`, `segments`, `polygons`, `circles`, `angleArcs`, `sectors`, optional `coordinateGrid`, `givens`, and `unknownLabel`. Every drawable primitive carries `isUnknown` and `highlightStepIds: Set<Int>`.
+2. **Persistence**: `MathStepsJsonCodec` encodes `GeometryDiagramData` and `NumberLineData` directly inside Room's `solution_steps_json` text column so reopened History items retain full interactive diagrams offline.
+3. **Native Compose Canvas Rendering**: `InteractiveGeometryDiagramCard` computes an aspect-preserving bounding box, renders grid/axes, translucent polygons/sectors, circles, dashed altitudes/transversals, 90° right-angle squares, angle arcs, and pill-backed dimension labels. As the student steps through `SolutionDetailsScreen`, passing `activeStepNumber` dynamically highlights the exact geometric elements referenced by that step. Pinch-to-zoom (`0.75×`–`2.75×`), drag pan, and `Reset View` operate smoothly without external graphics libraries.
 
-### B. `DefaultBackendReachabilityManager`
-- Calls only the unthrottled `GET /api/v1/health/` endpoint — **zero paid AI calls**.
-- **Caching & Storm Prevention**:
-  - Healthy cache TTL: `30,000 ms` (`Reachable` / `AiProviderUnconfigured`).
-  - Failure cooldown: `20,000 ms` (or server `Retry-After` clamped to `5s–120s` on HTTP 429).
-  - Single-flight `Mutex`: concurrent callers awaiting reachability share one `/api/v1/health/` check instead of issuing duplicate requests.
-- **Event-Driven Invalidation (No Polling)**: Passively combines `ConnectivityMonitor.connectivityStatus` and `PreferencesRepository.userPreferences`, probing only on meaningful transitions (startup when online, offline → online recovery, leaving `OFFLINE_ONLY`, or changing `aiBackendBaseUrl`).
-- **Runtime Failure Feedback**: Whenever any AI endpoint fails mid-request (`NetworkError`, `Timeout`, `RateLimited`, HTTP `5xx`, `InvalidResponse`, `NotConfigured`), `reportRuntimeFailure(...)` immediately puts the backend into cooldown so subsequent user actions fall back locally without hanging.
-- **Strict Offline Only Guarantee**: When `SolvingModePreference.OFFLINE_ONLY` is active, both passive observation and explicit `refreshHealth(force = true)` return `BackendReachabilityState.OfflineOnlyMode` with **0 network requests**.
+---
 
-### C. User-Facing Availability States (`AppAvailabilitySnapshot`)
+## 4. Verification Strategy Across Phase 6 Topics
 
-| `AvailabilityPhase` | Banner Copy | Trigger Condition |
+| Domain | Independent Verification Method | Status Semantics |
 | --- | --- | --- |
-| `ONLINE_AI_AVAILABLE` | `Online — AI available` | Mode ≠ Offline Only, device validated online, `/api/v1/health/` returned `ok` & `aiConfigured = true` |
-| `OFFLINE_LOCAL_ACTIVE` | `Offline — Local mathematics engine active` | `Offline Only` mode selected OR device offline / airplane mode / unvalidated network |
-| `CONNECTING` | `Connecting — Checking backend availability` | Device online and `/api/v1/health/` probe in flight |
-| `AI_UNAVAILABLE_LOCAL_READY` | `AI unavailable — Local solving still available` | Device online, but backend URL empty, backend unreachable/timed out/5xx/429, or server `aiConfigured = false` |
-| *(Unsupported Question State)* | `Unsupported offline question — Online assistance required` | Question outside `:math-core` offline scope while offline, unreachable, or in Offline Only mode |
+| **Angles & Lines / Triangles** | Exact sum checks (`90°`, `180°`, `360°`), Pythagorean back-substitution (`a² + b² = c²`), Heron vs `½bc·sin(A)`, Law of Sines cross-check, constant similarity ratio check | `VERIFIED` (exact rational/integer) or `APPROXIMATELY_VERIFIED` (irrational/trig) |
+| **Polygons & Circles** | Exact reverse dimension identities (`2A/C = r`, `A_sector = ½rL`, `(c/2)² + d² = r²`, `t² + r² = D²`, interior + exterior = `180°`) | `VERIFIED` / `APPROXIMATELY_VERIFIED` |
+| **Coordinate Geometry** | Distance squared check, vector bisection (`M − A = B − M`), dual-point / dual-line exact substitution | `VERIFIED` / `APPROXIMATELY_VERIFIED` |
+| **Trigonometry** | Exact unit-circle + `sin²θ + cos²θ = 1` check; trig equation back-substitution into original equation; bare-angle ambiguity guard (`AMBIGUOUS_INPUT`) | `VERIFIED` (special exact angles) / `APPROXIMATELY_VERIFIED` (non-standard) |
+| **2-Var Linear Systems** | Independent `IndependentAstEvaluator` back-substitution into **both** original unsimplified AST equations | `VERIFIED` |
+| **Inequalities** | 3-point sample check (boundary inclusivity + strictly interior true + strictly exterior false) directly in original AST | `VERIFIED` |
+| **Logs & Exponentials** | Exact power identity `b^y = x` (or residual `< 10⁻⁹` for irrational logs) + strict domain check (`arg > 0`, `b > 0`, `b ≠ 1`) | `VERIFIED` (exact rational) / `APPROXIMATELY_VERIFIED` (irrational) |
+| **Matrices** | Exact `A · A⁻¹ = I₂`, `A · X = B`, `det(Aᵀ) = det(A)`, `det(AB) = det(A)·det(B)`, reverse add/sub checks | `VERIFIED` |
+| **Sequences & Series** | Direct iterative term-by-term recurrence/summation check (exact `Rational`) | `VERIFIED` |
+| **Statistics & Probability** | Zero-deviation identity `∑(x − μ) = 0`, computational variance identity `∑x² − nμ²`, order-statistic balance, `P(A)+P(A')=1`, combinatorial `C(n,r)·r! = P(n,r)` | `VERIFIED` / `APPROXIMATELY_VERIFIED` (irrational `σ`/`s`) |
 
 ---
 
-## 4. Intelligent Solving Modes & Fallback Matrix (`IntelligentMathOrchestrator`)
+## 5. Online/Offline Switching & Performance Impact
 
-| Solving Mode | Solver Screen (Direct Math) | Solver Screen (Prose / Unsupported) | Ask AI Screen (Natural Language / Word Problems) | AI Explanations & Text-Only OCR Assist |
-| --- | --- | --- | --- | --- |
-| **Automatic** *(Default)* | Instant local `:math-core` solve & verification (0 network calls) | Escalates to cloud AI when reachable → verifies locally via `:math-core`; otherwise shows honest *Online assistance required* | Uses cloud AI + local `:math-core` verification when reachable; automatically solves supported expressions locally on offline/backend failure | Enabled when backend reachable; clear offline/unavailable guidance otherwise |
-| **Offline Only** | Local `:math-core` solve (0 network calls) | Never contacts backend; shows *Offline Only* guidance | Never contacts backend; solves supported math locally or shows *Offline Only* notice | Strictly blocked (0 network calls) with clear notice |
-| **Online Preferred** | Calls cloud AI first when reachable → verifies via `:math-core` (if LLM garbles expression, falls back directly to `:math-core` on original input!); falls back locally on offline/timeout/429/5xx/malformed/unconfigured | Same cloud-first + local fallback pipeline | Cloud AI first when reachable → local verification; automatic local fallback for supported expressions on any failure | Enabled when backend reachable; clear fallback notice otherwise |
-
-### Duplicate History & Input Safety
-- `saveUniqueSolution` guards Room persistence with a `Mutex` and a `2,000 ms` signature window (`originalQuestion | normalizedExpression | finalAnswer`), ensuring rapid button taps or online-to-offline fallback paths write **at most one** `SolutionEntity` row.
-- `SolverViewModel` rejects duplicate concurrent solves while `isSolving` is active and preserves the student's `MathExpressionBuffer` input across online/offline transitions and errors.
-- Camera OCR (`ScannerViewModel` + `MlKitOfflineQuestionRecognizer`) remains 100% offline and never uploads images; only optional user-triggered `Ask AI to Interpret OCR Text` sends text, and only when mode + reachability allow.
+- **Offline-First Guarantee**: All 7 implemented categories (`Arithmetic`, `Fractions`, `Algebra`, `Geometry`, `Trigonometry`, `Statistics`, `Probability`) work 100% offline in Airplane Mode and in `Offline Only` mode.
+- **Bounds for 3GB/4GB RAM Phones**: Input length ≤ 500 chars, parser depth ≤ 64, matrices ≤ `4×4`, datasets ≤ 200 items, factorials ≤ `100!`, combinatorics `n ≤ 200`, GP exponent `n ≤ 100`, polygon `n ≤ 1000` (plotted vertices capped at 24).
+- **Dependencies & Permissions**: **0** new third-party dependencies, **0** new Android permissions (`CAMERA`, `INTERNET`, `ACCESS_NETWORK_STATE` unchanged from Phase 5).
+- **Debug APK Size**: `60,796,883` bytes (`57.98 MB`) vs. Phase 5 `60,309,548` bytes (`57.52 MB`) — **`+487,335 bytes` (`+475.9 KB` / `+0.81%`)**.
 
 ---
 
-## 5. Android Networking, Permissions & APK Impact
+## 6. Known Limitations & Deferred Topics
 
-- **Dependencies Added in Phase 5**: **None** (0 new third-party libraries; built purely on Android platform `ConnectivityManager`, Kotlin Coroutines/Flow, and existing Phase 1–4 stack).
-- **Debug APK Size**: `60,309,548` bytes (`57.52 MB`) vs. Phase 4 baseline `60,303,080` bytes (`57.51 MB`) — **`+6,468 bytes` (`+6.3 KB`)**.
-- **Manifest Permissions (`aapt2 dump permissions`)**:
-  - `android.permission.CAMERA` (Phase 3 — requested at runtime only on entering Scanner)
-  - `android.permission.INTERNET` (Phase 4 — optional Django backend only)
-  - `android.permission.ACCESS_NETWORK_STATE` (Phase 5 — `ConnectivityManager.registerDefaultNetworkCallback`; zero location, storage, or background service permissions)
-  - `com.mathgenius.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (AndroidX Core standard internal receiver permission)
-
----
-
-## 6. Known Limitations
-
-- **Offline Topic Scope**: Offline solving covers Arithmetic, Fractions, Percentages, Algebra, Linear Equations, Quadratic Equations, and Powers & Roots (Phase 2). Geometry proofs, Trigonometry, Calculus, Statistics, and Probability remain deferred to Phase 6+.
-- **Local Backend Configuration**: Debug builds default to `http://10.0.2.2:8000/` for Android Emulator testing; release builds require an explicit HTTPS backend URL in Settings and a deployed Django server with a configured provider API key to enable online AI features.
-- **Physical Device Verification**: Phase 5 was verified on JVM unit tests, Robolectric Compose UI tests, Django backend tests, and the `Pixel_4_API_30` Android emulator (including Airplane Mode); no physical Android handset was connected during this build cycle.
+- **Deferred to Future Phases**:
+  - **Calculus**: Symbolic limits, differentiation, and integration remain honestly marked unsupported offline.
+  - **Advanced Geometry**: 3D solid geometry/volumes, formal Euclidean multi-step geometric proofs, arbitrary non-cyclic/concave polygon decomposition, and circle inscribed-angle / intersecting-chord-secant proofs.
+  - **Advanced Algebra & Linear Algebra**: Polynomial equations of degree `≥ 3`, `≥ 3`-variable linear systems, non-linear systems, `3×3` / `4×4` matrix inversion & eigenvalues, rational/polynomial inequalities, and infinite series convergence.
+  - **Advanced Trigonometry & Probability**: Multi-term trig equations (`sin(x) + cos(x) = 1`), double/half-angle symbolic simplification, conditional probability (`Bayes`), and probability distributions (binomial/normal).
+  - **Physical Device Verification**: Phase 6 was verified via JVM unit tests, Robolectric Compose UI tests, Django backend regression tests, and Android APK/AndroidTest compilation; no physical Android device was attached via ADB during this build cycle.

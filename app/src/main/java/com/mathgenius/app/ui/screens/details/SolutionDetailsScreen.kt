@@ -47,11 +47,13 @@ import androidx.compose.ui.unit.dp
 import com.mathgenius.app.domain.contract.AiExplanationType
 import com.mathgenius.app.domain.model.AppAvailabilitySnapshot
 import com.mathgenius.app.ui.designsystem.components.AppAvailabilityBadge
+import com.mathgenius.app.ui.designsystem.components.InteractiveGeometryDiagramCard
 import com.mathgenius.app.ui.designsystem.components.MathGeniusEmptyState
 import com.mathgenius.app.ui.designsystem.components.MathGeniusLoadingIndicator
 import com.mathgenius.app.ui.designsystem.components.MathGeniusPrimaryButton
 import com.mathgenius.app.ui.designsystem.components.MathGeniusSecondaryButton
 import com.mathgenius.app.ui.designsystem.components.MathGeniusStatusIndicator
+import com.mathgenius.app.ui.designsystem.components.NumberLineCard
 import com.mathgenius.app.ui.designsystem.components.StatusTone
 import com.mathgenius.app.ui.designsystem.icons.MathGeniusIcons
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusSpacing
@@ -224,6 +226,16 @@ fun SolutionDetailsScreen(
                         }
                     }
 
+                    // Phase 6: Interactive Geometry Diagram synchronized with active step
+                    uiState.geometryDiagram?.let { diagram ->
+                        InteractiveGeometryDiagramCard(
+                            diagram = diagram,
+                            activeStepNumber = if (uiState.showAllSteps) null else uiState.activeStep?.stepNumber,
+                            canvasHeight = 250.dp,
+                            interactive = true
+                        )
+                    }
+
                     // Final Answer Hero Card
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -252,6 +264,11 @@ fun SolutionDetailsScreen(
                                 )
                             }
                         }
+                    }
+
+                    // Phase 6: Inequality Number Line Representation
+                    uiState.numberLine?.let { numberLine ->
+                        NumberLineCard(numberLine = numberLine)
                     }
 
                     // Independent Verification Card

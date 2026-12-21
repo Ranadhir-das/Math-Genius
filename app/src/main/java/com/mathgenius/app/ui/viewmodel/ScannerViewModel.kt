@@ -564,12 +564,7 @@ class ScannerViewModel(
                     val savedId = withContext(ioDispatcher) {
                         try {
                             val encoded = MathStepsJsonCodec.encode(
-                                StoredSolutionPayload(
-                                    status = outcome.status,
-                                    alternateForms = outcome.alternateForms,
-                                    verification = outcome.verification,
-                                    steps = outcome.steps
-                                )
+                                StoredSolutionPayload.fromSolved(outcome)
                             )
                             solutionRepository.saveSolution(
                                 SolutionRecord(

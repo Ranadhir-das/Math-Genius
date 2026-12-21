@@ -1,5 +1,8 @@
 package com.mathgenius.math.model
 
+import com.mathgenius.math.geometry.GeometryDiagramData
+import com.mathgenius.math.geometry.NumberLineData
+
 /**
  * Input contract passed from the UI or OCR pipeline into the offline mathematics engine.
  */
@@ -86,7 +89,11 @@ sealed interface SolveOutcome {
         val solvingMode: SolvingMode,
         val steps: List<MathStep>,
         val verification: VerificationResult,
-        val structuredRoots: List<String> = emptyList()
+        val structuredRoots: List<String> = emptyList(),
+        val geometryDiagram: GeometryDiagramData? = null,
+        val numberLine: NumberLineData? = null,
+        val givenSummary: List<String> = emptyList(),
+        val unknownSummary: String? = null
     ) : SolveOutcome
 
     data class Failure(

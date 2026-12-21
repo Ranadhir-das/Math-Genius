@@ -288,12 +288,7 @@ class AiTutorRepository(
         solved: SolveOutcome.Solved
     ): Long = withContext(ioDispatcher) {
         val stepsJson = MathStepsJsonCodec.encode(
-            StoredSolutionPayload(
-                status = solved.status,
-                alternateForms = solved.alternateForms,
-                verification = solved.verification,
-                steps = solved.steps
-            )
+            StoredSolutionPayload.fromSolved(solved)
         )
         solutionRepository.saveSolution(
             SolutionRecord(

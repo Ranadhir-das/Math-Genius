@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,16 +36,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mathgenius.app.ui.designsystem.components.AppAvailabilityBadge
+import com.mathgenius.app.ui.designsystem.components.InteractiveGeometryDiagramCard
 import com.mathgenius.app.ui.designsystem.components.MathExpressionInputField
 import com.mathgenius.app.ui.designsystem.components.MathGeniusLoadingIndicator
 import com.mathgenius.app.ui.designsystem.components.MathGeniusPrimaryButton
 import com.mathgenius.app.ui.designsystem.components.MathGeniusStatusIndicator
 import com.mathgenius.app.ui.designsystem.components.MathKeyStyle
 import com.mathgenius.app.ui.designsystem.components.MathKeypadKey
+import com.mathgenius.app.ui.designsystem.components.NumberLineCard
 import com.mathgenius.app.ui.designsystem.components.StatusTone
 import com.mathgenius.app.ui.designsystem.icons.MathGeniusIcons
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusSpacing
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusThemeTokens
+import com.mathgenius.app.ui.screens.formulas.FormulaCatalog
 import com.mathgenius.app.ui.viewmodel.SolverFeedback
 import com.mathgenius.app.ui.viewmodel.SolverUiState
 import com.mathgenius.math.model.MathCategory
@@ -69,7 +71,8 @@ fun SolverScreen(
     onDismissFeedback: () -> Unit,
     onOpenSolutionDetails: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenAskAi: () -> Unit = {}
+    onOpenAskAi: () -> Unit = {},
+    onApplyTemplate: (String) -> Unit = {}
 ) {
     val keyHeight = if (uiState.compactKeypadLayout) 36.dp else 41.dp
     val scrollState = rememberScrollState()
@@ -99,7 +102,7 @@ fun SolverScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Offline step-by-step arithmetic, fractions & algebra",
+                    text = "Offline geometry, trig, algebra, stats & step-by-step solver",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -154,6 +157,22 @@ fun SolverScreen(
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 )
+            }
+        }
+
+        // Quick structured templates when a specific supported category is selected
+        val topicTemplates = uiState.selectedCategory?.let { FormulaCatalog.forCategory(it) }.orEmpty()
+        if (topicTemplates.isNotEmpty()) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs),
+                contentPadding = PaddingValues(vertical = 2.dp)
+            ) {
+                items(items = topicTemplates, key = { "tpl_${it.id}" }) { entry ->
+                    AssistChip(
+                        onClick = { onApplyTemplate(entry.sampleProblem) },
+                        label = { Text(entry.title) }
+                    )
+                }
             }
         }
 
@@ -395,6 +414,18 @@ private fun SolverFeedbackSection(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+
+                    // Live Geometry Diagram or Inequality Number-Line preview right inside Solver
+                    outcome.geometryDiagram?.let { diagram ->
+                        InteractiveGeometryDiagramCard(
+                            diagram = diagram,
+                            canvasHeight = 190.dp,
+                            interactive = false
+                        )
+                    }
+                    outcome.numberLine?.let { numberLine ->
+                        NumberLineCard(numberLine = numberLine)
                     }
 
                     verification.checkExpression?.let { checkExpr ->

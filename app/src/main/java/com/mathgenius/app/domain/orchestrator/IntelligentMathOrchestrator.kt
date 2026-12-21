@@ -712,12 +712,7 @@ class IntelligentMathOrchestrator(
         return@withLock withContext(ioDispatcher) {
             try {
                 val encoded = MathStepsJsonCodec.encode(
-                    StoredSolutionPayload(
-                        status = solved.status,
-                        alternateForms = solved.alternateForms,
-                        verification = solved.verification,
-                        steps = solved.steps
-                    )
+                    StoredSolutionPayload.fromSolved(solved)
                 )
                 val id = solutionRepository.saveSolution(
                     SolutionRecord(

@@ -29,33 +29,33 @@ enum class MathCategory(
         storageKey = "algebra",
         displayName = "Algebra",
         symbolBadge = "x",
-        shortDescription = "Linear, quadratic & symbolic equations",
+        shortDescription = "Equations, systems, inequalities, logs & matrices",
         plannedCapabilities = listOf(
-            "Linear equations and inequalities with step explanations",
-            "Quadratic factoring and quadratic formula solutions",
-            "Polynomial expansion, simplification, and systems of equations"
+            "Linear & quadratic equations, 2-variable linear systems (substitution, elimination, matrix)",
+            "Linear & compound inequalities with interval notation and number line",
+            "Logarithms, exponential equations, exact matrices (up to 4×4), and AP/GP sequences & series"
         )
     ),
     GEOMETRY(
         storageKey = "geometry",
         displayName = "Geometry",
         symbolBadge = "△",
-        shortDescription = "Triangles, circles, area & 3D volumes",
+        shortDescription = "Angles, triangles, polygons, circles & coordinates",
         plannedCapabilities = listOf(
-            "Perimeter, area, surface area, and volume calculations",
-            "Pythagorean theorem and right-triangle solvers",
-            "Coordinate distance, midpoint, and slope formulas"
+            "Angles & parallel lines, triangles (Pythagoras, Heron, Law of Cosines, similarity & congruence)",
+            "Quadrilaterals, regular polygons, circles (arc, sector, chord, tangent)",
+            "Coordinate geometry (distance, midpoint, slope, line equation, intersection) with interactive diagrams"
         )
     ),
     TRIGONOMETRY(
         storageKey = "trigonometry",
         displayName = "Trigonometry",
         symbolBadge = "θ",
-        shortDescription = "Ratios, identities & unit-circle angles",
+        shortDescription = "Degrees/radians, ratios, identities & right triangles",
         plannedCapabilities = listOf(
-            "Degree and radian conversions with exact values",
-            "Sine, cosine, tangent evaluations and inverse functions",
-            "Law of Sines and Law of Cosines step-by-step solutions"
+            "Degree/radian conversions and exact unit-circle values for sin, cos, and tan",
+            "Pythagorean trigonometric identity and basic trig equations on [0°, 360°)",
+            "Right-triangle side and angle solvers with interactive diagrams"
         )
     ),
     FRACTIONS(
@@ -84,22 +84,22 @@ enum class MathCategory(
         storageKey = "statistics",
         displayName = "Statistics",
         symbolBadge = "σ",
-        shortDescription = "Mean, median, variance & standard deviation",
+        shortDescription = "Mean, median, mode, range, variance & std dev",
         plannedCapabilities = listOf(
-            "Descriptive statistics: mean, median, mode, range, and quartiles",
-            "Population and sample variance with standard deviation steps",
-            "Z-score calculation and linear regression summaries"
+            "Exact rational mean, median, mode, and range with step-by-step sorting",
+            "Population (n) and sample (n − 1) variance & standard deviation",
+            "Full descriptive summary with independent zero-deviation verification"
         )
     ),
     PROBABILITY(
         storageKey = "probability",
         displayName = "Probability",
         symbolBadge = "P",
-        shortDescription = "Combinatorics, permutations & odds",
+        shortDescription = "Probability, complements, independent events & nPr/nCr",
         plannedCapabilities = listOf(
-            "Factorials, permutations (nPr), and combinations (nCr)",
-            "Independent, mutually exclusive, and conditional probability",
-            "Expected value and basic binomial probability distributions"
+            "Classical probability, complements (1 − P(A)), and independent events",
+            "Exact factorials (n!), permutations nPr, and combinations nCr",
+            "Exact rational/BigInteger computation verified by combinatorial identities"
         )
     );
 

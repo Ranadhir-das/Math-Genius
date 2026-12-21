@@ -28,7 +28,8 @@ object MathGeniusViewModelFactories {
 
     fun solverFactory(
         container: AppContainer,
-        initialCategory: MathCategory? = null
+        initialCategory: MathCategory? = null,
+        initialExpression: String? = null
     ): ViewModelProvider.Factory = viewModelFactory {
         initializer {
             SolverViewModel(
@@ -36,6 +37,7 @@ object MathGeniusViewModelFactories {
                 solutionRepository = container.solutionRepository,
                 mathematicsSolver = container.mathematicsSolver,
                 initialCategory = initialCategory,
+                initialExpression = initialExpression,
                 orchestrator = container.intelligentMathOrchestrator
             )
         }

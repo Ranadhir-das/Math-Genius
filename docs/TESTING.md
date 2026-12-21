@@ -1,53 +1,52 @@
-# Math Genius — Testing Strategy & Verification (Phase 5)
+# Math Genius — Testing Strategy & Verification (Phase 6)
 
-## Automated Test Suites (87 Automated Tests Total — 100% Passing)
+## Automated Test Suites (95 JVM/Backend Automated Tests + 4 Android Instrumented Tests)
 
-### 1. Android Phase 5 Connectivity, Reachability, Orchestration & Switching UI (`:app:testDebugUnitTest` — 12 new Phase 5 tests)
-- `AndroidConnectivityMonitorTest` (2 tests): verifies pure `NetworkCapabilitiesSnapshot` classification (unmetered Wi-Fi, metered cellular, airplane mode / null network, unvalidated captive portal, missing `INTERNET` capability) and Robolectric `ConnectivityManager` transitions (Wi-Fi → mobile data → airplane mode connectivity loss → recovery + clean callback unregistration).
-- `BackendReachabilityManagerTest` (3 tests): verifies internet-available-but-backend-unreachable (`AI_UNAVAILABLE_LOCAL_READY`) with failure cooldown caching (zero repeated hammering), offline → Wi-Fi recovery + Wi-Fi → mobile transition without redundant probes + URL-change invalidation + 5-way concurrent single-flight probe deduplication, and `Offline Only` making zero `/api/v1/health/` calls even when forced plus `aiConfigured = false` handling.
-- `IntelligentMathOrchestratorTest` (5 tests):
-  - `Offline Only` mode never calls `OnlineAIService` across Solver, Ask AI, Explanations, or OCR interpretation while solving supported questions locally.
-  - `Automatic` mode solves direct math locally with 0 AI calls and escalates word problems to cloud AI + local `:math-core` verification when online.
-  - `Online Preferred` attempts cloud AI first and falls back cleanly to `:math-core` across all 6 failure types (`Timeout`, HTTP `429 RateLimited`, HTTP `500 ServerError`, `InvalidResponse`, `NotConfigured`, `NetworkError`), writing exactly 1 Room history record per solve and marking the backend degraded.
-  - `Online Preferred` hybrid happy path + rapid repeated tap deduplication (no duplicate Room rows within the `2s` window).
-  - Offline unsupported question (`sin(x) + cos(x) = 1`) returns honest `UnsupportedOfflineRequiresOnline` with 0 Room saves, plus clean coroutine `CancellationException` handling for mid-flight AI requests.
-- `SettingsAndSwitchingUiTest` (2 tests): Robolectric Jetpack Compose UI tests verifying Solving Mode radio switching (`Automatic` / `Offline Only` / `Online Preferred`) persisted in DataStore, live status banners (`Online — AI available` → `Offline — Local mathematics engine active`), and `AskAiScreen` local fallback (`20% of 500` → `100`, `Verified`) + honest `Unsupported offline question — Online assistance required` banner.
+### 1. Pure-JVM Mathematics Engine (`:math-core:test` — 38 tests, 0 failures)
+- **Phase 6 Geometry Suite (`GeometryEngineTest` — 4 test suites)**:
+  - Angles & lines (complementary, supplementary, vertical, straight line, around point, parallel corresponding & co-interior + invalid domain rejections).
+  - Triangles (missing angle, exterior angle, Pythagoras exact/leg/radical, base/height area, Heron's formula, SAS Law of Cosines, similar triangles, congruence `SSS` + honest rejection of triangle-inequality violations and insufficient `SSA`/`AAA`).
+  - Quadrilaterals, polygons, circles & coordinate geometry (square, rectangle, parallelogram + invalid side<height, rhombus, trapezium, regular polygon + invalid `n=2`, circle, arc/sector + invalid angle, chord + `d≥r` rejection, external tangent + `d≤r` rejection, distance, midpoint, vertical undefined slope, line equation, unique & parallel line intersections).
+  - `MathStepsJsonCodec` round-trip verification for `GeometryDiagramData`, `givenSummary`, and `unknownSummary`.
+- **Phase 6 Advanced Mathematics Suite (`AdvancedMathSolversTest` — 5 test suites)**:
+  - Trigonometry (deg↔rad, exact unit-circle values, `tan(90°)` undefined, bare `sin(30)` `AMBIGUOUS_INPUT` guard, approximate `sin(25°)`, Pythagorean identity & Q2 ratio recovery, trig equations `sin(x)=1/2` & `sin(x)=2` no-solution, right-triangle trig with diagram).
+  - Linear systems (elimination, substitution, matrix methods, parallel no-solution, dependent infinite solutions, non-linear rejection).
+  - Inequalities (positive division, negative-coefficient sign-flip step, compound & negative-flip compound inequalities, degenerate all-reals/contradiction, `NumberLineData` JSON round-trip).
+  - Logarithms & exponential equations (exact rational logs, change-of-base approx, product/quotient properties, exponential & log equations, `2^x = -4` no-solution, domain errors `log(0)`, `log(-5)`, `log_1(10)`, `log(-2, 8)`).
+  - Matrices, sequences/series, statistics & probability (matrix add/sub/scalar/mul, 3×3 det, 2×2 inverse + singular rejection, `matrix_solve`, dimension mismatch; `ap_nth`/`ap_sum`/`gp_nth`/`gp_sum`, `r=1`, sequence auto-detect + non-AP/GP rejection; mean, median, mode, population vs sample variance/stddev + `n=1` sample rejection, classical probability, complement, independent events, `5!`, `0!`, `nPr`, `nCr`, invalid probability/combinatorics bounds).
+- **Phase 2 & 3 Regression (29 tests)**: `AlgebraAndEquationsSolverTest` (3), `ArithmeticAndPowersSolverTest` (3), `FractionsAndPercentagesSolverTest` (3), `ParserEdgeCasesAndVerificationTest` (5), `MathCategoryAndModeTest` (2), `MathExpressionBufferTest` (7), `MathOcrPostProcessorTest` (6).
 
-### 2. Android Phase 1–4 Regression Suite (`:app:testDebugUnitTest` — 25 regression tests, 37 `:app` tests total)
-- **Phase 4 (7 tests)**: `RetrofitOnlineAiServiceTest` (2, real OkHttp `MockWebServer`), `AiTutorRepositorySafetyTest` (3 — Mathematical Safety Firewall), `AiAssistantViewModelAndUiTest` (2).
-- **Phase 1–3 (18 tests)**: `AppDatabaseMigrationTest`, `SolutionDaoTest` (3), `LocalSolutionRepositoryTest`, `DataStorePreferencesRepositoryTest`, `ImagePreprocessorTest` (3), `ScannerViewModelTest` (3), `RecognitionReviewUiTest`, `SolverViewModelTest` (3), `SolutionDetailsViewModelTest`, `MathGeniusNavigationAndUiTest`.
+### 2. Android JVM Unit, Networking, Switching & Compose UI (`:app:testDebugUnitTest` — 40 tests, 0 failures)
+- **Phase 6 Additions (`GeometryAndAdvancedUiTest` — 3 tests)**:
+  - Renders native Compose `InteractiveGeometryDiagramCard` (`pythagoras a=3, b=4`, active step highlight, Given/Find chips) and `NumberLineCard` (`[-3, ∞)`) via Robolectric Compose testing.
+  - Verifies `FormulaLibraryScreen` offline badge, category filtering (`Geometry`), and worked-example launch callback.
+  - Verifies `IntelligentMathOrchestrator` solves Phase 6 Geometry & Trigonometry completely offline in `OFFLINE_ONLY` mode (persisting diagram JSON to Room) while honestly flagging deferred Calculus (`derivative(x^2)`) as `UnsupportedOfflineRequiresOnline`.
+- **Phase 1–5 Regression (37 tests)**: All connectivity, reachability, orchestrator, switching UI, Retrofit `MockWebServer`, Mathematical Safety Firewall, Room v1→v2 migration, DAO, DataStore, Scanner/OCR, Solver, Solution Details, and Navigation Compose tests pass without regression.
 
-### 3. Pure-JVM Mathematics Engine & OCR Post-Processor (`:math-core:test` — 29 tests)
-- All 23 Phase 2 deterministic solver, parser, step, and verification tests + 6 Phase 3 `MathOcrPostProcessorTest` tests pass without regression.
+### 3. Django REST Backend Regression Suite (`backend/` — 17 tests, 0 failures)
+- `test_health_and_security.py` (4), `test_endpoints_and_validation.py` (8), `test_provider_adapters.py` (3), `test_privacy_and_rate_limits.py` (2).
 
-### 4. Django REST Backend Regression Suite (`backend/` — 17 tests)
-- `test_health_and_security.py` (4), `test_endpoints_and_validation.py` (8), `test_provider_adapters.py` (3), `test_privacy_and_rate_limits.py` (2) — all deterministic with mocked AI adapters (zero paid API calls).
-
-### 5. Android Instrumented Suite (`:app:connectedDebugAndroidTest` — 4 tests on `Pixel_4_API_30` Emulator)
-- `AndroidConnectivityMonitorInstrumentedTest` (1): exercises real Android `ConnectivityManager.registerDefaultNetworkCallback` with `ACCESS_NETWORK_STATE`, immediate status emission, clean callback unregistration, and Airplane Mode offline reporting.
-- `AppDatabaseInstrumentedTest` (1): Room v2 SQLite insert/bookmark/delete on Android.
-- `MlKitOfflineMathOcrInstrumentedTest` (2): Bundled offline ML Kit v2 OCR recognition on Android.
+### 4. Android Instrumented Suite (`:app:assembleDebugAndroidTest` — 4 tests compiled cleanly)
+- `AppDatabaseInstrumentedTest` (1), `AndroidConnectivityMonitorInstrumentedTest` (1), `MlKitOfflineMathOcrInstrumentedTest` (2) — verified compile-clean for Phase 6 (`app-debug-androidTest.apk`).
 
 ---
 
-## Static Analysis, Permissions & Security Checks
-- **Android Lint (`:app:lintDebug`)**: **0 errors**, **0 non-dependency code warnings** (only standard dependency/targetSdk newer-version advisories).
-- **Permissions (`aapt2 dump permissions`)**: Strictly `CAMERA`, `INTERNET`, `ACCESS_NETWORK_STATE`, and AndroidX `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` — zero location, storage, or background permissions.
-- **Secret Scan**: Zero provider API keys, private keys, or credentials in Android source, resources, or Git diff.
-- **Physical Device Status**: No physical Android handset was connected via ADB during Phase 5 verification; Android runtime validation was executed on the `Pixel_4_API_30` emulator.
+## Static Analysis, Permissions & Security Audit
+- **Android Lint (`:app:lintDebug`)**: **0 errors**, **0 non-dependency code warnings** (32 dependency/targetSdk version advisories only).
+- **Permissions (`aapt2 dump permissions`)**: Unchanged from Phase 5 — `CAMERA`, `INTERNET`, `ACCESS_NETWORK_STATE`, and AndroidX `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+- **Room Schemas**: `git diff app/schemas/` shows **0 changes** (full v1 → v2 migration preservation).
+- **Secret Scan**: Zero provider keys or credentials in source, resources, or docs.
+- **Physical Device Status**: No physical Android handset was connected via ADB during Phase 6 verification.
 
 ---
 
 ## Commands
 
 ```bash
-# 1. Backend tests
-cd backend && .venv/bin/python manage.py test --verbosity=2
+# 1. Backend regression tests
+cd backend && .venv/bin/python manage.py test --verbosity=1
 
-# 2. Android JVM tests, Lint, and Debug / AndroidTest APKs
+# 2. Android & math-core tests, Lint, and Debug / AndroidTest APKs
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :math-core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
-
-# 3. Android instrumented tests (requires emulator or connected device)
-./gradlew :app:connectedDebugAndroidTest
 ```

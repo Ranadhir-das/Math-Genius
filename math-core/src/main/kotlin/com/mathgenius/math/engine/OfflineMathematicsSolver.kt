@@ -1,6 +1,13 @@
 package com.mathgenius.math.engine
 
 import com.mathgenius.math.contract.MathematicsSolver
+import com.mathgenius.math.engine.advanced.InequalitySolver
+import com.mathgenius.math.engine.advanced.LinearSystemSolver
+import com.mathgenius.math.engine.advanced.LogExpSolver
+import com.mathgenius.math.engine.advanced.MatrixSolver
+import com.mathgenius.math.engine.advanced.SequenceSeriesSolver
+import com.mathgenius.math.engine.advanced.StatisticsProbabilitySolver
+import com.mathgenius.math.engine.advanced.TrigonometrySolver
 import com.mathgenius.math.engine.evaluator.NumericEvaluator
 import com.mathgenius.math.engine.evaluator.NumericValue
 import com.mathgenius.math.engine.formatter.SolutionFormatter
@@ -8,6 +15,7 @@ import com.mathgenius.math.engine.number.MathLimitExceededException
 import com.mathgenius.math.engine.number.RadicalSimplifier
 import com.mathgenius.math.engine.parser.MathAstUtils
 import com.mathgenius.math.engine.parser.MathParseException
+import com.mathgenius.math.engine.parser.MathTokenizer
 import com.mathgenius.math.engine.parser.OfflineQuestionParser
 import com.mathgenius.math.engine.parser.ParsedCommand
 import com.mathgenius.math.engine.solver.EquationSolver
@@ -16,6 +24,7 @@ import com.mathgenius.math.engine.solver.PercentageSolver
 import com.mathgenius.math.engine.steps.OfflineStepGenerator
 import com.mathgenius.math.engine.symbolic.SymbolicAlgebraProcessor
 import com.mathgenius.math.engine.verification.OfflineAnswerVerifier
+import com.mathgenius.math.geometry.GeometryEngine
 import com.mathgenius.math.model.MathCategory
 import com.mathgenius.math.model.MathProblemRequest
 import com.mathgenius.math.model.SolveOutcome
@@ -23,14 +32,16 @@ import com.mathgenius.math.model.SolveStatus
 import com.mathgenius.math.model.SolvingMode
 
 /**
- * Primary Phase 2 offline mathematics engine implementing [MathematicsSolver].
+ * Primary offline deterministic mathematics engine implementing [MathematicsSolver].
  *
- * Orchestrates:
- * 1. [OfflineQuestionParser] (tokenization, AST parsing, topic classification)
- * 2. Dedicated exact topic solvers ([NumericEvaluator], [FractionOperationSolver],
- *    [PercentageSolver], [SymbolicAlgebraProcessor], [EquationSolver])
- * 3. [OfflineStepGenerator] (ordered operation-level steps)
- * 4. [OfflineAnswerVerifier] (independent recomputation, back-substitution, and equivalence verification)
+ * Orchestrates modular, independently verified topic processors:
+ * - Phase 2 Core: Arithmetic, Fractions, Percentages, Algebra, Linear & Quadratic Equations, Powers & Roots
+ * - Phase 6 Geometry: Angles & Lines, Triangles (Pythagoras, Heron, Law of Cosines, Similarity, Congruence),
+ *   Quadrilaterals & Polygons, Circles (Arc, Sector, Chord, Tangent), and Coordinate Geometry — with structured
+ *   step-linked [com.mathgenius.math.geometry.GeometryDiagramData].
+ * - Phase 6 Advanced Mathematics: Trigonometry, 2-Variable Linear Systems, Linear & Compound Inequalities
+ *   (with Number Line data), Logarithms & Exponential Equations, Exact Matrices (up to 4×4),
+ *   Arithmetic/Geometric Sequences & Series, and Statistics & Probability.
  *
  * Runs 100% offline in pure JVM Kotlin with zero Android, UI, network, or cloud AI dependencies.
  */
@@ -49,21 +60,62 @@ class OfflineMathematicsSolver(
         algebraProcessor = algebraProcessor,
         equationSolver = equationSolver
     ),
-    private val answerVerifier: OfflineAnswerVerifier = OfflineAnswerVerifier(questionParser)
+    private val answerVerifier: OfflineAnswerVerifier = OfflineAnswerVerifier(questionParser),
+    private val geometryEngine: GeometryEngine = GeometryEngine(),
+    private val trigonometrySolver: TrigonometrySolver = TrigonometrySolver(),
+    private val linearSystemSolver: LinearSystemSolver = LinearSystemSolver(),
+    private val inequalitySolver: InequalitySolver = InequalitySolver(),
+    private val logExpSolver: LogExpSolver = LogExpSolver(),
+    private val matrixSolver: MatrixSolver = MatrixSolver(),
+    private val sequenceSeriesSolver: SequenceSeriesSolver = SequenceSeriesSolver(),
+    private val statsProbSolver: StatisticsProbabilitySolver = StatisticsProbabilitySolver()
 ) : MathematicsSolver {
 
     /**
-     * Honestly reflects only the Phase 2 implemented categories.
-     * Geometry, Trigonometry, Calculus, Statistics, and Probability are not claimed yet.
+     * Honestly reflects only implemented and tested offline categories.
+     * Calculus (limits, derivatives, integrals) remains explicitly deferred to future phases.
      */
     override val supportedCategories: Set<MathCategory> = setOf(
         MathCategory.ARITHMETIC,
         MathCategory.FRACTIONS,
-        MathCategory.ALGEBRA
+        MathCategory.ALGEBRA,
+        MathCategory.GEOMETRY,
+        MathCategory.TRIGONOMETRY,
+        MathCategory.STATISTICS,
+        MathCategory.PROBABILITY
     )
 
     override suspend fun solve(request: MathProblemRequest): SolveOutcome {
         return try {
+            val raw = request.rawInput.trim()
+            if (raw.isEmpty()) {
+                return SolveOutcome.Failure(
+                    status = SolveStatus.INVALID_INPUT,
+                    title = "Empty Expression",
+                    reason = "Enter a mathematical expression, equation, or geometry problem to solve.",
+                    position = 0
+                )
+            }
+            if (raw.length > MathTokenizer.MAX_INPUT_LENGTH) {
+                return SolveOutcome.Failure(
+                    status = SolveStatus.INVALID_INPUT,
+                    title = "Expression Too Long",
+                    reason = "Input exceeds the offline safety limit of ${MathTokenizer.MAX_INPUT_LENGTH} characters."
+                )
+            }
+
+            // Route to modular Phase 6 Geometry & Advanced topic processors when syntax matches cleanly.
+            // Standard Phase 2 expressions fall straight through untouched.
+            geometryEngine.trySolve(raw)?.let { return normalizeOutcome(it) }
+            matrixSolver.trySolve(raw)?.let { return normalizeOutcome(it) }
+            sequenceSeriesSolver.trySolve(raw)?.let { return normalizeOutcome(it) }
+            statsProbSolver.trySolve(raw)?.let { return normalizeOutcome(it) }
+            trigonometrySolver.trySolve(raw)?.let { return normalizeOutcome(it) }
+            logExpSolver.trySolve(raw)?.let { return normalizeOutcome(it) }
+            linearSystemSolver.trySolve(raw)?.let { return normalizeOutcome(it) }
+            inequalitySolver.trySolve(raw)?.let { return normalizeOutcome(it) }
+
+            // Phase 2 Core Parser & Solvers (Arithmetic, Fractions, Percentages, Algebra, Linear/Quadratic Equations)
             val detailed = questionParser.parseDetailed(request)
             val parsed = detailed.parsedQuestion
 
@@ -191,5 +243,10 @@ class OfflineMathematicsSolver(
                 reason = e.message ?: "An unexpected error occurred while solving offline."
             )
         }
+    }
+
+    private fun normalizeOutcome(outcome: SolveOutcome): SolveOutcome = when (outcome) {
+        is SolveOutcome.Solved -> outcome.copy(steps = stepGenerator.normalizeSteps(outcome.steps))
+        else -> outcome
     }
 }

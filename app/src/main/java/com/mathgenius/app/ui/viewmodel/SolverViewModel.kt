@@ -75,6 +75,7 @@ class SolverViewModel(
     private val solutionRepository: SolutionRepository,
     private val mathematicsSolver: MathematicsSolver,
     initialCategory: MathCategory? = null,
+    initialExpression: String? = null,
     private val orchestrator: IntelligentMathOrchestrator? = null,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -88,7 +89,20 @@ class SolverViewModel(
     )
 
     private val localState = MutableStateFlow(
-        LocalSolverState(selectedCategory = initialCategory)
+        LocalSolverState(
+            expressionInput = if (!initialExpression.isNullOrBlank()) {
+                MathExpressionInput(
+                    rawText = initialExpression,
+                    selectionStart = initialExpression.length,
+                    selectionEnd = initialExpression.length
+                )
+            } else {
+                MathExpressionInput()
+            },
+            selectedCategory = initialCategory,
+            useSystemKeyboard = !initialExpression.isNullOrBlank() &&
+                initialExpression.any { it.isLetter() && it.lowercaseChar() != 'x' }
+        )
     )
     private var activeSolveJob: Job? = null
 
@@ -183,6 +197,21 @@ class SolverViewModel(
     fun onSelectCategory(category: MathCategory?) {
         localState.update { state ->
             state.copy(selectedCategory = category)
+        }
+    }
+
+    fun onApplyTemplate(expression: String) {
+        val trimmed = expression.trim()
+        localState.update { state ->
+            state.copy(
+                expressionInput = MathExpressionInput(
+                    rawText = trimmed,
+                    selectionStart = trimmed.length,
+                    selectionEnd = trimmed.length
+                ),
+                feedback = SolverFeedback.None,
+                useSystemKeyboard = trimmed.any { it.isLetter() && it.lowercaseChar() != 'x' }
+            )
         }
     }
 
@@ -369,12 +398,7 @@ class SolverViewModel(
     ): Long? = withContext(ioDispatcher) {
         try {
             val encodedPayload = MathStepsJsonCodec.encode(
-                StoredSolutionPayload(
-                    status = outcome.status,
-                    alternateForms = outcome.alternateForms,
-                    verification = outcome.verification,
-                    steps = outcome.steps
-                )
+                StoredSolutionPayload.fromSolved(outcome)
             )
             solutionRepository.saveSolution(
                 SolutionRecord(

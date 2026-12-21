@@ -50,12 +50,12 @@ class ParserEdgeCasesAndVerificationTest {
     @Test
     fun unsupportedOperationsReturnStructuredUnsupportedStatus() = runTest {
         val unsupportedCases = listOf(
-            "sin(30)",
-            "log(100)",
+            "derivative(x^2)",
+            "integrate(x^2)",
+            "limit(x)",
+            "sin(x) + cos(x) = 1",
             "x^3 - 1 = 0",
             "x + y = 5",
-            "5!",
-            "2x + 3 > 7",
             "1/x + 2"
         )
         for (expr in unsupportedCases) {

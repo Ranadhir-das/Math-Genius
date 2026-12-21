@@ -13,6 +13,8 @@ import com.mathgenius.app.domain.orchestrator.IntelligentMathOrchestrator
 import com.mathgenius.app.domain.repository.AiTutorRepository
 import com.mathgenius.app.domain.repository.SolutionRepository
 import com.mathgenius.math.engine.serialization.MathStepsJsonCodec
+import com.mathgenius.math.geometry.GeometryDiagramData
+import com.mathgenius.math.geometry.NumberLineData
 import com.mathgenius.math.model.MathStep
 import com.mathgenius.math.model.SolveStatus
 import com.mathgenius.math.model.VerificationResult
@@ -44,6 +46,10 @@ data class SolutionDetailsUiState(
     val alternateForms: List<String> = emptyList(),
     val verification: VerificationResult? = null,
     val steps: List<MathStep> = emptyList(),
+    val geometryDiagram: GeometryDiagramData? = null,
+    val numberLine: NumberLineData? = null,
+    val givenSummary: List<String> = emptyList(),
+    val unknownSummary: String? = null,
     val currentStepIndex: Int = 0,
     val showAllSteps: Boolean = false,
     val aiExplanationState: AiExplanationPanelState = AiExplanationPanelState.Idle,
@@ -99,6 +105,10 @@ class SolutionDetailsViewModel(
                 alternateForms = decoded.alternateForms,
                 verification = decoded.verification,
                 steps = decoded.steps,
+                geometryDiagram = decoded.geometryDiagram,
+                numberLine = decoded.numberLine,
+                givenSummary = decoded.givenSummary,
+                unknownSummary = decoded.unknownSummary,
                 currentStepIndex = clampedIndex,
                 showAllSteps = stepNav.showAllSteps,
                 aiExplanationState = stepNav.aiExplanationState,

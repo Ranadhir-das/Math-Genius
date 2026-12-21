@@ -40,33 +40,33 @@ object MathTokenizer {
     val SUPPORTED_FUNCTIONS = setOf("sqrt", "cbrt", "abs")
 
     val UNSUPPORTED_KEYWORDS = mapOf(
-        "sin" to "Trigonometry functions (sin, cos, tan)",
-        "cos" to "Trigonometry functions (sin, cos, tan)",
-        "tan" to "Trigonometry functions (sin, cos, tan)",
-        "cot" to "Trigonometry functions",
-        "sec" to "Trigonometry functions",
-        "csc" to "Trigonometry functions",
-        "asin" to "Inverse trigonometry functions",
-        "acos" to "Inverse trigonometry functions",
-        "atan" to "Inverse trigonometry functions",
-        "log" to "Logarithms",
-        "ln" to "Natural logarithms",
-        "exp" to "Exponential function exp()",
+        "sin" to "Multi-term or unsupported trigonometric expressions (use sin(30°), sin(pi/6), or sin(x) = 1/2)",
+        "cos" to "Multi-term or unsupported trigonometric expressions (use cos(60°), cos(pi/3), or cos(x) = 1/2)",
+        "tan" to "Multi-term or unsupported trigonometric expressions (use tan(45°), tan(pi/4), or tan(x) = 1)",
+        "cot" to "Reciprocal trigonometry functions (cot, sec, csc)",
+        "sec" to "Reciprocal trigonometry functions (cot, sec, csc)",
+        "csc" to "Reciprocal trigonometry functions (cot, sec, csc)",
+        "asin" to "Standalone inverse trigonometry functions (asin, acos, atan)",
+        "acos" to "Standalone inverse trigonometry functions (asin, acos, atan)",
+        "atan" to "Standalone inverse trigonometry functions (asin, acos, atan)",
+        "log" to "Nested or unsupported logarithm expressions (use log(100), log_2(8), or log_2(x+1)=3)",
+        "ln" to "Nested or unsupported natural logarithm expressions (use ln(e^3) or ln(x-1)=0)",
+        "exp" to "Exponential function exp() (use e^x = k)",
         "lim" to "Calculus limits",
         "limit" to "Calculus limits",
         "integrate" to "Calculus integration",
         "integral" to "Calculus integration",
         "derivative" to "Calculus differentiation",
         "diff" to "Calculus differentiation",
-        "matrix" to "Matrix operations",
-        "det" to "Matrix determinants",
-        "mean" to "Statistics functions",
-        "median" to "Statistics functions",
-        "variance" to "Statistics functions",
-        "stddev" to "Statistics functions",
-        "npr" to "Combinatorics permutations",
-        "ncr" to "Combinatorics combinations",
-        "pi" to "Symbolic constant π (pi)"
+        "matrix" to "Unsupported matrix expression (use [[a,b],[c,d]] + [[...]], det([[...]]), or inv([[...]]))",
+        "det" to "Unsupported determinant syntax (use det([[1,2],[3,4]]))",
+        "mean" to "Unsupported statistics syntax (use mean(2, 4, 6, 8))",
+        "median" to "Unsupported statistics syntax (use median(1, 3, 5))",
+        "variance" to "Unsupported variance syntax (use variance(2, 4, 6))",
+        "stddev" to "Unsupported standard deviation syntax (use stddev(2, 4, 6))",
+        "npr" to "Unsupported permutation syntax (use nPr(5, 2))",
+        "ncr" to "Unsupported combination syntax (use nCr(5, 2))",
+        "pi" to "Symbolic constant π inside general algebraic expressions (use trig/circle commands for exact π)"
     )
 
     private val DIVIDED_BY_REGEX = Regex("""(?i)\s+divided\s+by\s+""")
@@ -219,9 +219,9 @@ object MathTokenizer {
                     throw MathParseException(
                         status = SolveStatus.UNSUPPORTED_OPERATION,
                         title = "Unsupported Operation",
-                        message = "$feature are not supported in Phase 2 yet.",
+                        message = "$feature are not yet supported in this form by the offline engine.",
                         position = start,
-                        suggestion = "Phase 2 supports Arithmetic, Fractions, Percentages, Algebra, Linear & Quadratic Equations, Powers, and Roots."
+                        suggestion = "Check the Formula Library or Topic Builder for supported offline formats."
                     )
                 } else if (word.length == 1) {
                     tokens.add(MathToken(TokenType.IDENTIFIER, lower, start))

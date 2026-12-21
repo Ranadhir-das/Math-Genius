@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +37,7 @@ import com.mathgenius.app.ui.designsystem.components.StatusTone
 import com.mathgenius.app.ui.designsystem.icons.MathGeniusIcons
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusSpacing
 import com.mathgenius.app.ui.designsystem.theme.MathGeniusThemeTokens
+import com.mathgenius.app.ui.screens.formulas.FormulaCatalog
 import com.mathgenius.math.model.MathCategory
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,10 +47,12 @@ fun CategoryOverviewScreen(
     isOfflineEngineSupported: Boolean,
     onNavigateBack: () -> Unit,
     onOpenSolverForCategory: (MathCategory) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onTryExampleInSolver: (MathCategory, String) -> Unit = { cat, _ -> onOpenSolverForCategory(cat) }
 ) {
     val extended = MathGeniusThemeTokens.colors
     val accent = extended.categoryAccent(category)
+    val examples = FormulaCatalog.forCategory(category)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -77,7 +82,7 @@ fun CategoryOverviewScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(MathGeniusSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.lg)
+            verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.md)
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -147,7 +152,7 @@ fun CategoryOverviewScreen(
                     verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.sm)
                 ) {
                     Text(
-                        text = "Planned Offline Capabilities",
+                        text = if (isOfflineEngineSupported) "Supported Offline Capabilities" else "Planned Capabilities",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -174,6 +179,49 @@ fun CategoryOverviewScreen(
                 }
             }
 
+            if (isOfflineEngineSupported && examples.isNotEmpty()) {
+                Text(
+                    text = "Quick Interactive Examples",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                examples.take(6).forEach { ex ->
+                    Card(
+                        onClick = { onTryExampleInSolver(category, ex.sampleProblem) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = extended.cardSurface),
+                        border = BorderStroke(1.dp, extended.cardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(MathGeniusSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = ex.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = ex.sampleProblem,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Icon(
+                                imageVector = MathGeniusIcons.ChevronRight,
+                                contentDescription = "Open example in Solver",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
@@ -181,9 +229,9 @@ fun CategoryOverviewScreen(
             ) {
                 Text(
                     text = if (isOfflineEngineSupported) {
-                        "${category.displayName} is active in the Phase 2 offline mathematics engine with step-by-step explanations and independent verification."
+                        "${category.displayName} is solved deterministically offline with step-by-step explanations${if (category == MathCategory.GEOMETRY || category == MathCategory.TRIGONOMETRY) ", interactive diagrams," else ""} and independent verification."
                     } else {
-                        "${category.displayName} is not yet supported in the Phase 2 offline engine. Attempting unsupported functions returns a clear status message rather than inaccurate answers."
+                        "${category.displayName} is not yet supported in the offline deterministic engine. Attempting unsupported operations returns an honest status message instead of fabricated results."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = extended.infoBadgeContent,

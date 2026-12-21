@@ -131,7 +131,7 @@ class SolverViewModelTest {
         assertEquals("x = 5", solved.outcome.finalAnswer)
         assertEquals(VerificationStatus.VERIFIED, solved.outcome.verification.status)
 
-        viewModel.onExternalValueChange("sin(30)", 7, 7)
+        viewModel.onExternalValueChange("derivative(x^2)", 15, 15)
         viewModel.onSolveClick()
         val unsupported = viewModel.uiState.value.feedback as SolverFeedback.StructuredError
         assertEquals(SolveStatus.UNSUPPORTED_OPERATION, unsupported.status)

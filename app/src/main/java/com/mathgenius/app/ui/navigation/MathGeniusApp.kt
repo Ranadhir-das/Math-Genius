@@ -144,15 +144,22 @@ fun MathGeniusApp(
                         type = NavType.StringType
                         nullable = true
                         defaultValue = null
+                    },
+                    navArgument(MathGeniusRoutes.SOLVER_ARG_EXPRESSION) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
                     }
                 )
             ) { backStackEntry ->
                 val categoryArg = backStackEntry.arguments?.getString(MathGeniusRoutes.SOLVER_ARG_CATEGORY)
+                val exprArg = backStackEntry.arguments?.getString(MathGeniusRoutes.SOLVER_ARG_EXPRESSION)
                 val initialCategory = categoryArg?.let { MathCategory.fromStorageKey(it) }
                 val solverViewModel: SolverViewModel = viewModel(
                     factory = MathGeniusViewModelFactories.solverFactory(
                         container = container,
-                        initialCategory = initialCategory
+                        initialCategory = initialCategory,
+                        initialExpression = exprArg
                     )
                 )
                 val uiState by solverViewModel.uiState.collectAsStateWithLifecycle()
@@ -178,7 +185,8 @@ fun MathGeniusApp(
                         navController.navigate(MathGeniusRoutes.ASK_AI) {
                             launchSingleTop = true
                         }
-                    }
+                    },
+                    onApplyTemplate = solverViewModel::onApplyTemplate
                 )
             }
 
@@ -285,6 +293,11 @@ fun MathGeniusApp(
                         navController.navigate(MathGeniusRoutes.categoryOverviewRoute(category)) {
                             launchSingleTop = true
                         }
+                    },
+                    onTryFormulaInSolver = { category, sampleExpr ->
+                        navController.navigate(MathGeniusRoutes.solverRoute(category, sampleExpr)) {
+                            launchSingleTop = true
+                        }
                     }
                 )
             }
@@ -371,6 +384,11 @@ fun MathGeniusApp(
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
                             }
+                            launchSingleTop = true
+                        }
+                    },
+                    onTryExampleInSolver = { selected, sampleExpr ->
+                        navController.navigate(MathGeniusRoutes.solverRoute(selected, sampleExpr)) {
                             launchSingleTop = true
                         }
                     }

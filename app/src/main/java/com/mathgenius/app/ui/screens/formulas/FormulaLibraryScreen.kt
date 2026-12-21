@@ -12,15 +12,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,9 +44,17 @@ import com.mathgenius.math.model.MathCategory
 @Composable
 fun FormulaLibraryScreen(
     onCategoryClick: (MathCategory) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onTryFormulaInSolver: (MathCategory, String) -> Unit = { cat, _ -> onCategoryClick(cat) }
 ) {
     val extended = MathGeniusThemeTokens.colors
+    var selectedCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedCategory = selectedCategoryKey?.let { MathCategory.fromStorageKey(it) }
+    val visibleEntries = if (selectedCategory == null) {
+        FormulaCatalog.entries
+    } else {
+        FormulaCatalog.forCategory(selectedCategory)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -61,109 +77,182 @@ fun FormulaLibraryScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Offline reference catalog placeholder",
+                        text = "Offline reference formulas & interactive examples",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 MathGeniusStatusIndicator(
-                    label = "Placeholder",
-                    tone = StatusTone.PHASE_INFO
+                    label = "Offline Ready",
+                    tone = StatusTone.OFFLINE_READY,
+                    icon = MathGeniusIcons.OfflineReady
                 )
             }
         }
 
-        item(key = "intro_banner", contentType = "banner") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = extended.infoBadgeContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+        item(key = "category_filters", contentType = "filters") {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs),
+                contentPadding = PaddingValues(vertical = 2.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(MathGeniusSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.sm),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        imageVector = MathGeniusIcons.Formulas,
-                        contentDescription = null,
-                        tint = extended.infoBadgeContent,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(20.dp)
+                item(key = "all") {
+                    FilterChip(
+                        selected = selectedCategory == null,
+                        onClick = { selectedCategoryKey = null },
+                        label = { Text("All (${FormulaCatalog.entries.size})") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Structured Offline Reference",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = extended.infoBadgeContent
+                }
+                items(
+                    items = listOf(
+                        MathCategory.GEOMETRY,
+                        MathCategory.TRIGONOMETRY,
+                        MathCategory.ALGEBRA,
+                        MathCategory.STATISTICS,
+                        MathCategory.PROBABILITY,
+                        MathCategory.ARITHMETIC,
+                        MathCategory.FRACTIONS
+                    ),
+                    key = { it.storageKey }
+                ) { cat ->
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = {
+                            selectedCategoryKey = if (selectedCategory == cat) null else cat.storageKey
+                        },
+                        label = { Text(cat.displayName) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Text(
-                            text = "Curated formula sheets, identities, and worked examples will populate each topic below in upcoming phases.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extended.infoBadgeContent.copy(alpha = 0.9f)
-                        )
-                    }
+                    )
                 }
             }
         }
 
         items(
-            items = MathCategory.entries,
-            key = { it.storageKey },
-            contentType = { "formula_topic" }
-        ) { category ->
-            val accent = extended.categoryAccent(category)
+            items = visibleEntries,
+            key = { it.id },
+            contentType = { "formula_entry" }
+        ) { entry ->
+            val accent = extended.categoryAccent(entry.category)
             Card(
-                onClick = { onCategoryClick(category) },
+                onClick = { onTryFormulaInSolver(entry.category, entry.sampleProblem) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = extended.cardSurface),
                 border = BorderStroke(1.dp, extended.cardBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 0.dp)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(MathGeniusSpacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.md)
+                    verticalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(accent.container),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.sm)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(accent.container),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = entry.category.symbolBadge,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = accent.content
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = entry.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = entry.category.displayName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(
+                            onClick = { onTryFormulaInSolver(entry.category, entry.sampleProblem) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text("Try")
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Text(
-                            text = category.symbolBadge,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = accent.content
+                            text = entry.formula,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "${category.displayName} Formulas",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = category.shortDescription,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = MathGeniusIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+
+                    Text(
+                        text = entry.note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(
+                        text = "Example: ${entry.sampleProblem}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        if (selectedCategory == null) {
+            item(key = "calculus_deferred", contentType = "deferred") {
+                Card(
+                    onClick = { onCategoryClick(MathCategory.CALCULUS) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = extended.infoBadgeContainer.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, extended.cardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(MathGeniusSpacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.md)
+                    ) {
+                        Icon(
+                            imageVector = MathGeniusIcons.Info,
+                            contentDescription = null,
+                            tint = extended.infoBadgeContent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Calculus — Planned (Future Phase)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = extended.infoBadgeContent
+                            )
+                            Text(
+                                text = "Symbolic derivatives, integrals, and limits are not yet solved offline. You can ask Online AI for explanations with explicit unverified labeling.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extended.infoBadgeContent.copy(alpha = 0.9f)
+                            )
+                        }
+                    }
                 }
             }
         }
