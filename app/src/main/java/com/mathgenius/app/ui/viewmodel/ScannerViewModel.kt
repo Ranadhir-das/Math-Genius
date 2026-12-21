@@ -141,6 +141,7 @@ class ScannerViewModel(
 
     private val localState = MutableStateFlow(ScannerUiState())
     private var ocrAiJob: Job? = null
+    private var recognizeJob: Job? = null
     private val availabilityFlow = orchestrator?.availability
         ?: flowOf(AppAvailabilitySnapshot())
 
@@ -262,6 +263,8 @@ class ScannerViewModel(
     }
 
     fun onRetake() {
+        recognizeJob?.cancel()
+        ocrAiJob?.cancel()
         localState.update {
             it.copy(
                 stage = ScannerStage.Capture,
@@ -270,13 +273,22 @@ class ScannerViewModel(
                 recognizedQuestion = null,
                 editableExpression = MathExpressionInput(),
                 solveFeedback = SolverFeedback.None,
+                ocrAiState = OcrAiAssistState.Idle,
                 captureErrorMessage = null
             )
         }
     }
 
+    override fun onCleared() {
+        recognizeJob?.cancel()
+        ocrAiJob?.cancel()
+        localState.update { it.copy(capturedImage = null) }
+        super.onCleared()
+    }
+
     fun onRunRecognition() {
         val image = localState.value.capturedImage ?: return
+        recognizeJob?.cancel()
         localState.update {
             it.copy(
                 stage = ScannerStage.Recognizing,
@@ -284,7 +296,7 @@ class ScannerViewModel(
             )
         }
 
-        viewModelScope.launch {
+        recognizeJob = viewModelScope.launch {
             val outcome = withContext(computeDispatcher) {
                 recognizer.recognize(
                     RecognitionImageInput(

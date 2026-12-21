@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,11 +50,27 @@ fun FormulaLibraryScreen(
 ) {
     val extended = MathGeniusThemeTokens.colors
     var selectedCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedCategory = selectedCategoryKey?.let { MathCategory.fromStorageKey(it) }
-    val visibleEntries = if (selectedCategory == null) {
-        FormulaCatalog.entries
-    } else {
-        FormulaCatalog.forCategory(selectedCategory)
+    val selectedCategory = remember(selectedCategoryKey) {
+        selectedCategoryKey?.let { MathCategory.fromStorageKey(it) }
+    }
+    val filterCategories = remember {
+        listOf(
+            MathCategory.CALCULUS,
+            MathCategory.GEOMETRY,
+            MathCategory.TRIGONOMETRY,
+            MathCategory.ALGEBRA,
+            MathCategory.STATISTICS,
+            MathCategory.PROBABILITY,
+            MathCategory.ARITHMETIC,
+            MathCategory.FRACTIONS
+        )
+    }
+    val visibleEntries = remember(selectedCategory) {
+        if (selectedCategory == null) {
+            FormulaCatalog.entries
+        } else {
+            FormulaCatalog.forCategory(selectedCategory)
+        }
     }
 
     LazyColumn(
@@ -107,15 +124,7 @@ fun FormulaLibraryScreen(
                     )
                 }
                 items(
-                    items = listOf(
-                        MathCategory.GEOMETRY,
-                        MathCategory.TRIGONOMETRY,
-                        MathCategory.ALGEBRA,
-                        MathCategory.STATISTICS,
-                        MathCategory.PROBABILITY,
-                        MathCategory.ARITHMETIC,
-                        MathCategory.FRACTIONS
-                    ),
+                    items = filterCategories,
                     key = { it.storageKey }
                 ) { cat ->
                     FilterChip(
@@ -219,7 +228,7 @@ fun FormulaLibraryScreen(
         }
 
         if (selectedCategory == null) {
-            item(key = "calculus_deferred", contentType = "deferred") {
+            item(key = "calculus_scope_note", contentType = "note") {
                 Card(
                     onClick = { onCategoryClick(MathCategory.CALCULUS) },
                     modifier = Modifier.fillMaxWidth(),
@@ -242,12 +251,12 @@ fun FormulaLibraryScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Calculus — Planned (Future Phase)",
+                                text = "Calculus Offline Scope",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = extended.infoBadgeContent
                             )
                             Text(
-                                text = "Symbolic derivatives, integrals, and limits are not yet solved offline. You can ask Online AI for explanations with explicit unverified labeling.",
+                                text = "Single-variable differentiation, elementary & polynomial integration, standard limits, tangent lines, and degree ≤ 3 extrema run 100% offline. Partial derivatives and non-elementary integrals remain honestly marked unsupported.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extended.infoBadgeContent.copy(alpha = 0.9f)
                             )

@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +73,9 @@ fun HomeScreen(
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val categoryColumns = if (maxWidth >= 600.dp) 3 else 2
-        val categoryRows = uiState.categories.chunked(categoryColumns)
+        val categoryRows = remember(uiState.categories, categoryColumns) {
+            uiState.categories.chunked(categoryColumns)
+        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -115,7 +118,7 @@ fun HomeScreen(
             item(key = "categories_heading", contentType = "section_heading") {
                 SectionHeading(
                     title = "Mathematics Topics",
-                    subtitle = "Offline solving active for Arithmetic, Fractions & Algebra"
+                    subtitle = "All 8 topics active offline — Arithmetic to Calculus"
                 )
             }
 
@@ -248,9 +251,11 @@ private fun WelcomeActionHero(
     onTypeQuestionClick: () -> Unit
 ) {
     val extended = MathGeniusThemeTokens.colors
-    val gradient = Brush.linearGradient(
-        colors = listOf(extended.heroGradientStart, extended.heroGradientEnd)
-    )
+    val gradient = remember(extended.heroGradientStart, extended.heroGradientEnd) {
+        Brush.linearGradient(
+            colors = listOf(extended.heroGradientStart, extended.heroGradientEnd)
+        )
+    }
 
     Box(
         modifier = Modifier

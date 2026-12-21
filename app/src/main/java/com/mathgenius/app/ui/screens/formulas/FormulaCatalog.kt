@@ -18,7 +18,7 @@ data class FormulaEntry(
  * [com.mathgenius.app.ui.screens.category.CategoryOverviewScreen].
  *
  * Every entry's [FormulaEntry.sampleProblem] is verified to solve deterministically offline
- * inside `:math-core` (Calculus remains honestly marked planned/deferred).
+ * inside `:math-core` across all 8 active mathematical categories.
  */
 object FormulaCatalog {
 
@@ -65,6 +65,20 @@ object FormulaCatalog {
         FormulaEntry("prob_basic", MathCategory.PROBABILITY, "Classical & Complement Probability", "P(E) = fav / total,  P(E') = 1 − P(E)", "Exact reduced fraction, decimal, and percentage.", "prob(3, 12)"),
         FormulaEntry("prob_indep", MathCategory.PROBABILITY, "Independent Events", "P(A ∩ B) = P(A) × P(B)", "Also computes union P(A ∪ B).", "independent(1/2, 1/3)"),
         FormulaEntry("prob_comb", MathCategory.PROBABILITY, "Permutations & Combinations", "P(n,r) = n!/(n−r)!,  C(n,r) = P(n,r)/r!", "Exact arbitrary-precision BigInteger computation.", "nCr(10, 3)"),
+
+        // Calculus (Phase 7 Offline Pure-Kotlin Engine)
+        FormulaEntry("calc_power_diff", MathCategory.CALCULUS, "Power Rule (Differentiation)", "d/dx(x^n) = n·x^(n−1)", "Applies to integer & rational powers, constants, and sums.", "d/dx(5x^2 + 3x - 7)"),
+        FormulaEntry("calc_prod_diff", MathCategory.CALCULUS, "Product Rule", "d/dx(u·v) = u'·v + u·v'", "Differentiates products of polynomial, trig, log, and exp terms.", "d/dx(x*sin(x))"),
+        FormulaEntry("calc_quot_diff", MathCategory.CALCULUS, "Quotient Rule", "d/dx(u/v) = (u'v − uv') / v²", "Differentiates rational and quotient expressions.", "d/dx((x^2 + 1)/(x - 1))"),
+        FormulaEntry("calc_chain_diff", MathCategory.CALCULUS, "Chain Rule & Transcendentals", "d/dx(f(g(x))) = f'(g(x))·g'(x)", "Supports sin, cos, tan, e^u, a^u, ln(u), log(u), √u.", "d/dx(sin(3x^2))"),
+        FormulaEntry("calc_indef_int", MathCategory.CALCULUS, "Indefinite Power & Sum Integral", "∫ x^n dx = x^(n+1)/(n+1) + C  (n ≠ −1)", "Always adds + C and verifies by differentiating back.", "integrate(3x^2 + 2x)"),
+        FormulaEntry("calc_trig_exp_int", MathCategory.CALCULUS, "Trig, Log & Exponential Integrals", "∫ cos(x) dx = sin(x) + C,  ∫ (1/x) dx = ln|x| + C", "Supports sin/cos/sec²/csc²(ax+b), e^(ax+b), 1/(ax+b).", "integrate(cos(x))"),
+        FormulaEntry("calc_def_int", MathCategory.CALCULUS, "Definite Integral (FTC)", "∫[a, b] f(x) dx = F(b) − F(a)", "Verified by antiderivative check + Simpson quadrature.", "integrate(2x, 0, 3)"),
+        FormulaEntry("calc_limit_factor", MathCategory.CALCULUS, "Indeterminate 0/0 Limit", "Factor and cancel common (x − a)", "Handles 0/0 rational limits, one-sided limits, trig limits & ±∞.", "limit((x^2 - 1)/(x - 1), x -> 1)"),
+        FormulaEntry("calc_limit_trig", MathCategory.CALCULUS, "Fundamental Trig Limit", "lim_{x→0} sin(kx)/(mx) = k/m", "Also supports tan(kx)/x, (1−cos(kx))/x², (e^x−1)/x.", "limit(sin(3x)/(2x), x -> 0)"),
+        FormulaEntry("calc_tangent", MathCategory.CALCULUS, "Tangent Line Equation", "y − f(x₀) = f'(x₀)(x − x₀)", "Computes exact point of tangency, slope, and y = mx + b.", "tangent_line(x^2 + 2x, 3)"),
+        FormulaEntry("calc_extrema", MathCategory.CALCULUS, "Critical Points & Local Extrema", "f'(c) = 0;  f''(c) > 0 Min, f''(c) < 0 Max", "Finds critical points, extrema & increasing/decreasing intervals (deg ≤ 3).", "extrema(x^3 - 3x^2 - 9x + 5)"),
+        FormulaEntry("calc_rate", MathCategory.CALCULUS, "Rate of Change", "Instantaneous: f'(x₀) | Avg: (f(b)−f(a))/(b−a)", "Supports both rate_of_change(f, x₀) and avg_rate_of_change(f, a, b).", "avg_rate_of_change(x^2, 1, 4)"),
 
         // Arithmetic & Fractions
         FormulaEntry("arith_pct", MathCategory.ARITHMETIC, "Percentage Increase / Decrease", "New = V × (1 ± p/100)", "Exact decimal/fraction percentage engine.", "15% increase of 200"),

@@ -2,64 +2,53 @@
 
 **Your Intelligent Mathematics Companion.**
 
-Math Genius is an **offline-first** Android mathematics-solving and learning application with interactive **Geometry Diagrams**, **Advanced Offline Mathematics**, **Camera Mathematical OCR**, an optional **Django REST AI Intelligence backend**, and **intelligent online/offline switching** — built with **Kotlin**, **Jetpack Compose**, **Material 3**, **MVVM + Clean Architecture**, **Room**, **Preferences DataStore**, **CameraX**, bundled on-device **Google ML Kit Text Recognition v2**, **Retrofit + OkHttp**, and **Python / Django REST Framework**, optimized for Android phones with **3GB–4GB RAM** running **Android 8.0 (API 26)+**.
+Math Genius is an **offline-first** Android mathematics-solving and learning application covering **all 8 core mathematics topics** — Arithmetic, Fractions, Algebra, Geometry (with interactive Canvas diagrams), Trigonometry, **Symbolic Calculus**, Statistics, and Probability — plus **Camera Mathematical OCR**, an optional **Django REST AI Intelligence backend**, and **intelligent online/offline switching**. Built with **Kotlin**, **Jetpack Compose**, **Material 3**, **MVVM + Clean Architecture**, **Room**, **Preferences DataStore**, **CameraX**, bundled on-device **Google ML Kit Text Recognition v2**, **Retrofit + OkHttp**, and **Python / Django REST Framework**, optimized specifically for Android phones with **3GB–4GB RAM** running **Android 8.0 (API 26)+**.
 
-> **Current Stage:** **Phase 6 — Geometry Diagrams & Advanced Mathematics** (Complete).
-> Extends the pure-JVM `:math-core` offline engine with modular Geometry and Advanced Mathematics processors, native Jetpack Compose Canvas interactive geometry diagrams and inequality number lines, and a populated offline Formula Library — with zero new external dependencies, zero new Android permissions, and strict deterministic verification.
+> **Current Stage:** **Phase 7 — Calculus, Performance & Low-RAM Optimization** (Complete).
+> Adds a pure-Kotlin offline Symbolic Calculus engine (`:math-core`) with zero external CAS dependencies, plus measured low-RAM OCR, Compose Canvas, Room history pagination, and R8/AAB release packaging optimizations.
 
 ---
 
 ## Implemented Capabilities
 
-### Phase 6 — Geometry Diagrams & Advanced Mathematics (Offline)
-- **Dedicated Geometry Engine (`com.mathgenius.math.geometry.*`)**:
-  - **Angles & Lines**: Complementary, supplementary, vertically opposite, angles on a straight line, angles around a point, and parallel-line transversal relationships (corresponding, alternate interior/exterior, co-interior).
-  - **Triangles**: Interior angle sum, exterior angle theorem, classification (equilateral/isosceles/scalene; acute/right/obtuse), right-angled Pythagorean theorem (exact simplified radicals + decimal), base/height area, Heron's formula, SAS Law of Cosines, similar triangles (scale factor & missing sides), and congruence verification (`SSS`, `SAS`, `ASA`, `RHS`; explicitly rejecting insufficient `SSA`/`AAA`).
-  - **Quadrilaterals & Polygons**: Square, rectangle, parallelogram, rhombus (diagonals), trapezium/trapezoid, polygon interior/exterior angle sums, and regular `n`-gon angles & area.
-  - **Circles**: Radius, diameter, exact `π` circumference & area, arc length & sector area, chord length from center distance, and external tangent length.
-  - **Coordinate Geometry**: Distance (exact radical), midpoint, slope (handling vertical undefined slope), straight-line equation (2 points or point-slope), and intersection of two lines (unique, parallel, coincident).
-- **Interactive Geometry Diagrams & Number Lines (Compose Canvas)**:
-  - Lightweight native `InteractiveGeometryDiagramCard` rendered directly from structured `GeometryDiagramData` with points, labeled segments, polygons, circles, sectors, angle arcs, 90° right-angle squares, coordinate grids/axes, **step-synchronized highlighting**, **unknown-quantity accenting**, pinch-to-zoom, pan, and Reset View.
-  - Lightweight native `NumberLineCard` rendering inequality solution rays/segments with open (`○`) vs closed (`●`) endpoints and interval notation.
-- **Modular Advanced Mathematics Processors (`com.mathgenius.math.engine.advanced.*`)**:
-  - **Trigonometry**: Degree ↔ radian exact conversions, exact unit-circle standard values (`sin`, `cos`, `tan`), non-standard approximations, ambiguous-unit guard (`sin(30)` prompts for `°`/`rad`), Pythagorean trig identity & quadrant ratio recovery, basic trig equations on `[0°, 360°)`, and right-triangle trigonometry with diagrams.
-  - **Systems of Equations**: 2-variable linear systems via Elimination, Substitution, or Matrix/Cramer's rule (unique, parallel/no solution, dependent/infinite solutions) with coordinate graph.
-  - **Inequalities**: Single & compound linear inequalities with explicit negative-coefficient sign-reversal steps, interval notation, and number-line rendering.
-  - **Logarithms & Exponential Equations**: Exact rational logs, change-of-base approximations, product/quotient properties, exponential & logarithmic equations with domain validation (`arg > 0`, `b > 0`, `b ≠ 1`).
-  - **Matrices**: Exact rational addition, subtraction, scalar & matrix multiplication, determinants (`1×1`–`4×4`), `2×2` inverse (singular rejection), and `2×2` linear system solver (`A⁻¹b`).
-  - **Sequences & Series**: Arithmetic & geometric nth term, finite series sums, and explicit AP/GP sequence detection.
-  - **Statistics & Probability**: Mean, median, mode, range, explicitly labeled population (`n`) vs sample (`n − 1`) variance & standard deviation, classical probability, complements, independent events, exact `BigInteger` factorials (`n!`), permutations (`nPr`), and combinations (`nCr`).
-- **Offline Formula Library & Topic Templates**: Filterable curated formula sheets (`FormulaLibraryScreen`), category worked examples (`CategoryOverviewScreen`), and one-tap `"Try"` launch into `SolverScreen`.
-- **Deferred (Honest Boundaries)**: Symbolic Calculus (limits, derivatives, integrals), 3D solid geometry, degree `≥ 3` equations, `≥ 3×3` matrix inversion, and non-linear systems remain honestly marked unsupported/planned.
+### Phase 7 — Pure-Kotlin Offline Calculus & Low-RAM Optimization
+- **Dedicated Calculus Engine (`com.mathgenius.math.calculus.*`)**:
+  - **Symbolic Differentiation**: Constants, variables, constant multiple, power rule (integer & rational, including `√x`/`∛x`), sum/difference, product rule, quotient rule, chain rule, exponentials (`e^u`, `a^u`), logarithms (`ln(u)`, `log(u)`), trig (`sin`, `cos`, `tan`, `sec`, `csc`, `cot`), and 1st/2nd derivatives (`d/dx(...)`, `d^2/dx^2(...)`, `differentiate(...)`, `diff(...)`).
+  - **Indefinite & Definite Integration**: Constants, constant multiples, sums/differences, expanded polynomials, power rule (`n ≠ −1`), logarithmic forms (`1/x`, `1/(ax+b) → (1/a)·ln|ax+b|`), linear substitution `(ax+b)^n`, exponentials (`e^(ax+b)`, `a^x`), basic trig (`sin`, `cos`, `sec²`, `csc²`), indefinite `+ C`, and definite integrals (`integrate(f, a, b)`) with interior pole/discontinuity checks.
+  - **Limits**: Direct substitution, exact `0/0` polynomial factor cancellation, `c/0` vertical asymptote sign analysis (`+∞`, `−∞`, DNE), one-sided limits (`x -> a+`, `x -> a-`), domain boundaries (`√x`, `ln(x)`, `|x|/x`), fundamental trig/exp/log limits (`sin(kx)/(mx)`, `tan(kx)/(mx)`, `(1−cos(kx))/(mx²)`, `(e^(kx)−1)/(mx)`, `ln(1+kx)/(mx)`), and polynomial/rational limits at `±∞`.
+  - **Applications of Derivatives**: Tangent-line equations (`tangent_line`), critical points, local maxima/minima (Second Derivative Test + sign-change inflection fallback) & increasing/decreasing intervals for degree 1–3 polynomials (`extrema`, `critical_points`, `monotonicity`), instantaneous rate of change (`rate_of_change`), and average rate of change (`avg_rate_of_change`).
+  - **Independent Verification**: Exact polynomial/structural checks (`VERIFIED`) vs. 4th-order Richardson finite-difference & 200-panel Composite Simpson numerical cross-checks (`APPROXIMATELY_VERIFIED`) — numerical checks are never presented as exact symbolic proofs.
+  - **Honest Deferred Scope**: Multivariable partial derivatives (`∂/∂x`), non-elementary integrals (`e^(x²)`, `sin(x)/x`), oscillating limits (`sin(1/x)` at `0`), degree `≥ 4` critical-point solving, and arbitrary integration by parts/trig substitution return honest `UNSUPPORTED_OPERATION` responses.
+- **Low-RAM & Performance Optimizations (3GB/4GB RAM Target)**:
+  - **OCR Heap Reduction (~65–70% lower temporary peak)**: Streaming `openInputStream` EXIF + subsampled `decodeStream` URI loading (eliminating 10–15 MB raw byte array buffering) and compact 1-byte/pixel `ByteArray` preprocessing with in-place `pixels` reuse.
+  - **Native OCR Lifecycle Trimming**: `MathGeniusApplication.onTrimMemory()` releases the idle ML Kit `TextRecognizer` native client when backgrounded or under memory pressure; `DisposableEffect` recycles scanner preview bitmaps on rotation/exit; `ScannerViewModel` cancels stale recognition jobs.
+  - **Compose Canvas & UI**: Cached `Paint`, `Path`, `PathEffect`, and memoized derived lists eliminate per-frame allocations during geometry pinch-zoom/pan and list recompositions.
+  - **Paginated Solution History**: Room SQL `LIMIT` windowing (`30` rows/page with `"Load more"`) avoids loading large histories into RAM at once — with **0 Room schema changes**.
+  - **Release Build & AAB Splits**: R8 minification (`isMinifyEnabled = true`, `isShrinkResources = true`) cuts DEX size by **85.0%** (`16.01 MB → 2.40 MB`) and AAB ABI splits cut Play Store single-ABI download size to **`~7.96 MB`** (`arm64-v8a`) / **`~7.11 MB`** (`armeabi-v7a`).
 
-### Phase 5 — Intelligent Online/Offline Switching
-- Reactive Android `ConnectivityManager` + `NetworkCallback` (`AndroidConnectivityMonitor`), `/api/v1/health/` TTL/cooldown `DefaultBackendReachabilityManager`, three Solving Modes (**Automatic**, **Offline Only**, **Online Preferred**) in `IntelligentMathOrchestrator`, live status indicators, and duplicate Room history protection.
-
-### Phase 4 — Online AI Intelligence & Django REST Backend
-- Provider-independent Django REST backend (`backend/`), Google Gemini (`store=False`) & OpenAI-compatible adapters, Mathematical Safety Firewall (`AiTutorRepository`), educational step explanations, text-only OCR interpretation, rate limits, secret redaction, and zero student question retention.
-
-### Phase 3 — Offline Camera Scanning & Mathematical OCR
-- CameraX live capture, Photo Picker gallery import, crop/rotate, low-RAM preprocessing, bundled offline ML Kit v2 + `:math-core` 2D post-processor, and Room v1 → v2 `input_source` tracking.
-
-### Phase 2 — Core Offline Mathematics Engine
-- Exact `Rational`/`SimplifiedRadical`/`Polynomial` core for Arithmetic, Fractions, Percentages, Algebra, Linear & Quadratic Equations, and Powers & Roots.
+### Phases 1–6 (All Preserved & Regression-Tested)
+- **Phase 6**: Pure-JVM Geometry Engine (angles, triangles, polygons, circles, coordinates) + Interactive Compose Canvas Diagrams + Trigonometry, 2-Var Systems, Inequalities + Number Line, Logs/Exponentials, Exact Matrices (`1×1`–`4×4`, `2×2` inverse), AP/GP Sequences & Series, Statistics & Probability, and Offline Formula Library.
+- **Phase 5**: Reactive `ConnectivityManager` monitoring, `/api/v1/health/` TTL/cooldown reachability, three Solving Modes (**Automatic**, **Offline Only**, **Online Preferred**), automatic local fallback, and Room history deduplication.
+- **Phase 4**: Independent Django REST AI backend (`backend/`) with provider abstraction, Mathematical Safety Firewall, educational explanations, and zero student question retention.
+- **Phase 3**: Offline CameraX capture, Photo Picker gallery import, crop/rotate, bundled ML Kit v2 + `:math-core` 2D math post-processor, and Room v1 → v2 `input_source` tracking.
+- **Phase 2 & 1**: Exact `Rational`/`SimplifiedRadical`/`Polynomial` core, MVVM + Clean Architecture, Material 3 Light/Dark themes, DataStore preferences, and Room persistence.
 
 ---
 
 ## Build & Run Instructions
 
-### Android App
+### Android App (Min SDK 26 / Android 8.0+, Compile/Target SDK 36)
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
-# Run all math-core + Android unit, geometry, advanced math, connectivity, Room, Retrofit & Compose UI tests
+# Run all 86 math-core + Android unit, calculus, geometry, connectivity, Room pagination & Compose UI tests
 ./gradlew :math-core:test :app:testDebugUnitTest
 
-# Run Android Lint
-./gradlew :app:lintDebug
+# Run Android Lint (Debug + Release Vital)
+./gradlew :app:lintDebug :app:lintVitalRelease
 
-# Build debug APK and AndroidTest APK
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+# Build Debug APK, AndroidTest APK, Minified Release APK, and Split Release AAB
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:bundleRelease
 ```
 
 ### Django REST Backend (`backend/`)

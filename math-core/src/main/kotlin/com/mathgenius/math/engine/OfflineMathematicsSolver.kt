@@ -1,5 +1,6 @@
 package com.mathgenius.math.engine
 
+import com.mathgenius.math.calculus.CalculusEngine
 import com.mathgenius.math.contract.MathematicsSolver
 import com.mathgenius.math.engine.advanced.InequalitySolver
 import com.mathgenius.math.engine.advanced.LinearSystemSolver
@@ -68,12 +69,12 @@ class OfflineMathematicsSolver(
     private val logExpSolver: LogExpSolver = LogExpSolver(),
     private val matrixSolver: MatrixSolver = MatrixSolver(),
     private val sequenceSeriesSolver: SequenceSeriesSolver = SequenceSeriesSolver(),
-    private val statsProbSolver: StatisticsProbabilitySolver = StatisticsProbabilitySolver()
+    private val statsProbSolver: StatisticsProbabilitySolver = StatisticsProbabilitySolver(),
+    private val calculusEngine: CalculusEngine = CalculusEngine()
 ) : MathematicsSolver {
 
     /**
-     * Honestly reflects only implemented and tested offline categories.
-     * Calculus (limits, derivatives, integrals) remains explicitly deferred to future phases.
+     * Honestly reflects implemented and tested offline categories across Phases 2, 6, and 7.
      */
     override val supportedCategories: Set<MathCategory> = setOf(
         MathCategory.ARITHMETIC,
@@ -81,6 +82,7 @@ class OfflineMathematicsSolver(
         MathCategory.ALGEBRA,
         MathCategory.GEOMETRY,
         MathCategory.TRIGONOMETRY,
+        MathCategory.CALCULUS,
         MathCategory.STATISTICS,
         MathCategory.PROBABILITY
     )
@@ -104,8 +106,9 @@ class OfflineMathematicsSolver(
                 )
             }
 
-            // Route to modular Phase 6 Geometry & Advanced topic processors when syntax matches cleanly.
+            // Route to modular Phase 6/7 Calculus, Geometry & Advanced topic processors when syntax matches cleanly.
             // Standard Phase 2 expressions fall straight through untouched.
+            calculusEngine.trySolve(raw)?.let { return normalizeOutcome(it) }
             geometryEngine.trySolve(raw)?.let { return normalizeOutcome(it) }
             matrixSolver.trySolve(raw)?.let { return normalizeOutcome(it) }
             sequenceSeriesSolver.trySolve(raw)?.let { return normalizeOutcome(it) }

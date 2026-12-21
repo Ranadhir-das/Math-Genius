@@ -30,6 +30,15 @@ class LocalSolutionRepository(
             entities.map { it.toDomain() }
         }
 
+    override fun observeBookmarkedSolutionsPaged(limit: Int): Flow<List<SolutionRecord>> =
+        solutionDao.observeBookmarkedSolutionsPaged(limit).map { entities ->
+            entities.map { it.toDomain() }
+        }
+
+    override fun observeTotalCount(): Flow<Int> = solutionDao.observeTotalCount()
+
+    override fun observeBookmarkedCount(): Flow<Int> = solutionDao.observeBookmarkedCount()
+
     override fun observeSolutionById(id: Long): Flow<SolutionRecord?> =
         solutionDao.observeSolutionById(id).map { it?.toDomain() }
 

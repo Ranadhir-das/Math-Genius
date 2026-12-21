@@ -264,6 +264,24 @@ private fun GeometryCanvasDrawing(
     modifier: Modifier = Modifier
 ) {
     val bounds = remember(diagram) { computeWorldBounds(diagram) }
+    val textPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+    }
+    val tickPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+        }
+    }
+    val pillBgPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+    }
+    val polygonPath = remember { Path() }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f) }
 
     Canvas(modifier = modifier) {
         val pad = 34.dp.toPx()
@@ -285,21 +303,11 @@ private fun GeometryCanvasDrawing(
             y = screenCy - ((pt.y - worldCy) * scale).toFloat()
         )
 
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = labelTextColor.toArgb()
-            textSize = 11.5.dp.toPx()
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = axisColor.toArgb()
-            textSize = 9.5.dp.toPx()
-            textAlign = Paint.Align.CENTER
-        }
-        val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = labelBgColor.toArgb()
-            style = Paint.Style.FILL
-        }
+        textPaint.color = labelTextColor.toArgb()
+        textPaint.textSize = 11.5.dp.toPx()
+        tickPaint.color = axisColor.toArgb()
+        tickPaint.textSize = 9.5.dp.toPx()
+        pillBgPaint.color = labelBgColor.toArgb()
 
         fun drawTagText(text: String, center: Offset, accentColor: Color = labelTextColor) {
             textPaint.color = accentColor.toArgb()
@@ -376,21 +384,20 @@ private fun GeometryCanvasDrawing(
             }
         }
 
-        // 2. Filled Polygons
+        // 2. Filled Polygons (reusing cached Path to avoid per-frame allocations)
         diagram.polygons.forEach { poly ->
             if (poly.vertices.size >= 3 && poly.fillTint) {
                 val highlighted = activeStepNumber != null && activeStepNumber in poly.highlightStepIds
-                val path = Path().apply {
-                    val first = toScreen(poly.vertices.first())
-                    moveTo(first.x, first.y)
-                    for (i in 1 until poly.vertices.size) {
-                        val pt = toScreen(poly.vertices[i])
-                        lineTo(pt.x, pt.y)
-                    }
-                    close()
+                polygonPath.reset()
+                val first = toScreen(poly.vertices.first())
+                polygonPath.moveTo(first.x, first.y)
+                for (i in 1 until poly.vertices.size) {
+                    val pt = toScreen(poly.vertices[i])
+                    polygonPath.lineTo(pt.x, pt.y)
                 }
+                polygonPath.close()
                 drawPath(
-                    path = path,
+                    path = polygonPath,
                     color = primaryColor.copy(alpha = if (highlighted) 0.22f else 0.10f)
                 )
             }
@@ -489,7 +496,6 @@ private fun GeometryCanvasDrawing(
         }
 
         // 6. Line Segments & Dimension Labels
-        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
         diagram.segments.forEach { seg ->
             val p1 = toScreen(seg.from)
             val p2 = toScreen(seg.to)

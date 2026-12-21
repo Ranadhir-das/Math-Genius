@@ -37,8 +37,24 @@ class MlKitOfflineQuestionRecognizer(
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : OfflineQuestionRecognizer {
 
-    private val recognizer: TextRecognizer by lazy {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    @Volatile
+    private var recognizerClient: TextRecognizer? = null
+
+    @Synchronized
+    private fun getOrCreateRecognizer(): TextRecognizer {
+        return recognizerClient ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            .also { recognizerClient = it }
+    }
+
+    @Synchronized
+    override fun releaseResources() {
+        val current = recognizerClient ?: return
+        recognizerClient = null
+        try {
+            current.close()
+        } catch (_: Exception) {
+            // Best-effort native resource release on memory trim
+        }
     }
 
     override suspend fun isModelReady(): Boolean = true
@@ -120,7 +136,7 @@ class MlKitOfflineQuestionRecognizer(
 
     private suspend fun awaitMlKitText(inputImage: InputImage): Text =
         suspendCancellableCoroutine { cont ->
-            recognizer.process(inputImage)
+            getOrCreateRecognizer().process(inputImage)
                 .addOnSuccessListener { result ->
                     if (cont.isActive) cont.resume(result)
                 }

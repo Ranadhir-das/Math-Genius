@@ -50,21 +50,62 @@ object ImagePreprocessor {
 
     /**
      * Loads and rotates an image from a content [Uri] (camera capture or gallery selection)
-     * without decoding full multi-megapixel camera sensors into RAM.
+     * via streaming [BitmapFactory.decodeStream] passes without ever buffering the entire
+     * multi-megapixel raw camera/gallery file as a [ByteArray] in Java heap.
      */
     fun loadBoundedJpegBytesFromUri(
         context: Context,
         uri: Uri,
         maxEdgePx: Int = DEFAULT_MAX_EDGE_PX
     ): Pair<ByteArray, Pair<Int, Int>>? {
-        val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: return null
-        val exifRotation = readExifRotationDegrees(rawBytes)
-        val bitmap = decodeBoundedFromBytes(
-            bytes = rawBytes,
-            maxEdgePx = maxEdgePx,
-            rotationDegrees = exifRotation
-        ) ?: return null
+        val resolver = context.contentResolver
+
+        // Pass 1: Read EXIF orientation directly from stream (zero full-file byte buffering)
+        val exifRotation = try {
+            resolver.openInputStream(uri)?.use { stream ->
+                val exif = ExifInterface(stream)
+                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> 0
+                }
+            } ?: 0
+        } catch (_: Exception) {
+            0
+        }
+
+        // Pass 2: Read dimensions only (zero pixel allocation)
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOpts)
+        } ?: return null
+        val rawW = boundsOpts.outWidth
+        val rawH = boundsOpts.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+
+        // Pass 3: Subsampled decode directly from stream
+        val sampleSize = calculateInSampleSize(rawW, rawH, maxEdgePx)
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: return null
+
+        val scaled = scaleDownIfNeeded(decoded, maxEdgePx)
+        if (scaled !== decoded) decoded.recycle()
+
+        val normalizedRot = ((exifRotation % 360) + 360) % 360
+        val bitmap = if (normalizedRot == 0) {
+            scaled
+        } else {
+            val rotated = rotateBitmap(scaled, normalizedRot)
+            if (rotated !== scaled) scaled.recycle()
+            rotated
+        }
+
         return try {
             val dims = bitmap.width to bitmap.height
             val jpeg = compressToJpeg(bitmap, quality = 90)
@@ -299,11 +340,13 @@ object ImagePreprocessor {
     }
 
     /**
-     * Full OCR enhancement pipeline:
+     * Full OCR enhancement pipeline optimized for 3GB/4GB RAM devices:
      * 1. Quality validation
-     * 2. Grayscale conversion
-     * 3. Percentile contrast stretch (`2%..98%`) + lightweight 3×3 denoise on small/noisy regions
+     * 2. In-place luminance extraction into compact 1-byte-per-pixel [ByteArray]
+     * 3. In-place percentile contrast stretch (`2%..98%`) + lightweight 3×3 denoise
      * 4. Horizontal fraction-bar segment detection
+     * 5. Reuses the single `pixels` [IntArray] to populate the enhanced bitmap, cutting
+     *    peak temporary heap allocations by ~65–70% compared to multi-IntArray pipelines.
      */
     fun preprocessForOcr(source: Bitmap): PreprocessedOcrBitmap {
         val quality = assessImageQuality(source)
@@ -312,21 +355,21 @@ object ImagePreprocessor {
         try {
             val w = working.width
             val h = working.height
-            val pixels = IntArray(w * h)
+            val total = w * h
+            val pixels = IntArray(total)
             working.getPixels(pixels, 0, w, 0, 0, w, h)
 
-            // 1. Convert to luminance & build 256-bin histogram for robust contrast stretch
-            val gray = IntArray(pixels.size)
+            // 1. Convert to 1-byte unsigned luminance & build 256-bin histogram
+            val gray = ByteArray(total)
             val hist = IntArray(256)
-            for (i in pixels.indices) {
+            for (i in 0 until total) {
                 val p = pixels[i]
-                val lum = ((77 * Color.red(p) + 150 * Color.green(p) + 29 * Color.blue(p)) shr 8)
+                val lum = ((77 * ((p shr 16) and 0xFF) + 150 * ((p shr 8) and 0xFF) + 29 * (p and 0xFF)) shr 8)
                     .coerceIn(0, 255)
-                gray[i] = lum
+                gray[i] = lum.toByte()
                 hist[lum]++
             }
 
-            val total = pixels.size
             val lowTarget = (total * 0.02f).roundToInt()
             val highTarget = (total * 0.98f).roundToInt()
             var acc = 0
@@ -348,35 +391,34 @@ object ImagePreprocessor {
                 }
             }
 
+            // 2. Contrast stretch in-place using a 256-byte LUT (zero full-frame copy!)
             val span = (maxBin - minBin).coerceAtLeast(1)
-            val stretched = IntArray(pixels.size)
             if (span >= 12) {
-                for (i in gray.indices) {
-                    val v = ((gray[i] - minBin) * 255) / span
-                    stretched[i] = v.coerceIn(0, 255)
+                val lut = ByteArray(256) { b ->
+                    (((b - minBin) * 255) / span).coerceIn(0, 255).toByte()
                 }
-            } else {
-                gray.copyInto(stretched)
+                for (i in 0 until total) {
+                    gray[i] = lut[gray[i].toInt() and 0xFF]
+                }
             }
 
-            // 2. Mild noise reduction (edge-preserving 3×3 weighted smoothing on moderate sizes)
-            val finalGray = if (w * h <= 1_600_000) {
-                applyLightDenoise(stretched, w, h)
+            // 3. Mild noise reduction (edge-preserving 3×3 smoothing on compact ByteArray)
+            val finalGray = if (total <= 1_600_000) {
+                applyLightDenoiseBytes(gray, w, h)
             } else {
-                stretched
+                gray
             }
 
-            // 3. Detect horizontal fraction bars (long thin dark horizontal runs)
-            val horizontalBars = detectHorizontalFractionBars(finalGray, w, h)
+            // 4. Detect horizontal fraction bars (long thin dark horizontal runs)
+            val horizontalBars = detectHorizontalFractionBarsBytes(finalGray, w, h)
 
-            // 4. Write enhanced grayscale ARGB bitmap
-            val outPixels = IntArray(pixels.size)
-            for (i in finalGray.indices) {
-                val g = finalGray[i]
-                outPixels[i] = Color.rgb(g, g, g)
+            // 5. Reuse `pixels` buffer in-place for ARGB output (zero extra IntArray allocation)
+            for (i in 0 until total) {
+                val g = finalGray[i].toInt() and 0xFF
+                pixels[i] = (0xFF shl 24) or (g shl 16) or (g shl 8) or g
             }
             val enhanced = createBitmap(w, h)
-            enhanced.setPixels(outPixels, 0, w, 0, 0, w, h)
+            enhanced.setPixels(pixels, 0, w, 0, 0, w, h)
 
             return PreprocessedOcrBitmap(
                 enhancedBitmap = enhanced,
@@ -389,35 +431,34 @@ object ImagePreprocessor {
     }
 
     /**
-     * Edge-preserving mild 3×3 denoise: averages only when pixel differs slightly from
-     * local neighborhood, preserving sharp ink strokes and thin fraction bars.
+     * Edge-preserving mild 3×3 denoise over 1-byte-per-pixel luminance buffer.
      */
-    private fun applyLightDenoise(src: IntArray, w: Int, h: Int): IntArray {
+    private fun applyLightDenoiseBytes(src: ByteArray, w: Int, h: Int): ByteArray {
         if (w < 3 || h < 3) return src
         val dst = src.copyOf()
         for (y in 1 until h - 1) {
             val row = y * w
             for (x in 1 until w - 1) {
                 val idx = row + x
-                val c = src[idx]
+                val c = src[idx].toInt() and 0xFF
                 val avg = (
-                    src[idx - w] + src[idx + w] +
-                        src[idx - 1] + src[idx + 1] +
+                    (src[idx - w].toInt() and 0xFF) + (src[idx + w].toInt() and 0xFF) +
+                        (src[idx - 1].toInt() and 0xFF) + (src[idx + 1].toInt() and 0xFF) +
                         c * 4
                     ) shr 3
                 // Preserve strong ink edges (abs diff > 28), smooth gentle sensor noise
-                dst[idx] = if (abs(c - avg) <= 28) avg else c
+                dst[idx] = (if (abs(c - avg) <= 28) avg else c).toByte()
             }
         }
         return dst
     }
 
     /**
-     * Scans rows of the normalized grayscale image for thin, wide dark horizontal segments
+     * Scans rows of the normalized grayscale byte buffer for thin, wide dark horizontal segments
      * indicative of stacked fraction bars.
      */
-    private fun detectHorizontalFractionBars(
-        gray: IntArray,
+    private fun detectHorizontalFractionBarsBytes(
+        gray: ByteArray,
         w: Int,
         h: Int
     ): List<HorizontalBarHint> {
@@ -433,9 +474,9 @@ object ImagePreprocessor {
             val rowOffset = y * w
             var x = 0
             while (x < w) {
-                if (gray[rowOffset + x] < darkThreshold) {
+                if ((gray[rowOffset + x].toInt() and 0xFF) < darkThreshold) {
                     val start = x
-                    while (x < w && gray[rowOffset + x] < darkThreshold) x++
+                    while (x < w && (gray[rowOffset + x].toInt() and 0xFF) < darkThreshold) x++
                     val len = x - start
                     if (len >= minBarWidth) {
                         runs.add(Run(y, start, x))

@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -102,7 +103,7 @@ fun SolverScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Offline geometry, trig, algebra, stats & step-by-step solver",
+                    text = "Offline calculus, geometry, trig, algebra, stats & step-by-step solver",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -161,7 +162,9 @@ fun SolverScreen(
         }
 
         // Quick structured templates when a specific supported category is selected
-        val topicTemplates = uiState.selectedCategory?.let { FormulaCatalog.forCategory(it) }.orEmpty()
+        val topicTemplates = remember(uiState.selectedCategory) {
+            uiState.selectedCategory?.let { FormulaCatalog.forCategory(it) }.orEmpty()
+        }
         if (topicTemplates.isNotEmpty()) {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(MathGeniusSpacing.xs),

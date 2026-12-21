@@ -21,6 +21,15 @@ interface SolutionDao {
     @Query("SELECT * FROM solutions WHERE is_bookmarked = 1 ORDER BY created_at DESC, id DESC")
     fun observeBookmarkedSolutions(): Flow<List<SolutionEntity>>
 
+    @Query("SELECT * FROM solutions WHERE is_bookmarked = 1 ORDER BY created_at DESC, id DESC LIMIT :limit")
+    fun observeBookmarkedSolutionsPaged(limit: Int): Flow<List<SolutionEntity>>
+
+    @Query("SELECT COUNT(*) FROM solutions")
+    fun observeTotalCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM solutions WHERE is_bookmarked = 1")
+    fun observeBookmarkedCount(): Flow<Int>
+
     @Query("SELECT * FROM solutions WHERE id = :id LIMIT 1")
     fun observeSolutionById(id: Long): Flow<SolutionEntity?>
 

@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -45,6 +46,24 @@ fun NumberLineCard(
     val primaryColor = MaterialTheme.colorScheme.primary
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     val bgColor = MaterialTheme.colorScheme.surface
+    val tickPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+        }
+    }
+    val boldPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+    }
+    val axisBounds = remember(numberLine) {
+        val finiteBounds = numberLine.intervals.flatMap { listOfNotNull(it.lowerBound, it.upperBound) }
+        val minVal = if (finiteBounds.isEmpty()) -5.0 else floor(finiteBounds.min() - 3.0)
+        val maxVal = if (finiteBounds.isEmpty()) 5.0 else ceil(finiteBounds.max() + 3.0)
+        val span = (maxVal - minVal).coerceAtLeast(4.0)
+        Triple(minVal, maxVal, span)
+    }
 
     Surface(
         modifier = modifier
@@ -87,10 +106,7 @@ fun NumberLineCard(
                 val rightX = size.width - padX
                 val axisY = size.height * 0.48f
 
-                val finiteBounds = numberLine.intervals.flatMap { listOfNotNull(it.lowerBound, it.upperBound) }
-                val minVal = if (finiteBounds.isEmpty()) -5.0 else floor(finiteBounds.min() - 3.0)
-                val maxVal = if (finiteBounds.isEmpty()) 5.0 else ceil(finiteBounds.max() + 3.0)
-                val span = (maxVal - minVal).coerceAtLeast(4.0)
+                val (minVal, maxVal, span) = axisBounds
 
                 fun mapX(v: Double): Float =
                     leftX + (((v - minVal) / span).toFloat().coerceIn(0f, 1f)) * (rightX - leftX)
@@ -103,24 +119,17 @@ fun NumberLineCard(
                 drawLine(axisColor, Offset(rightX, axisY), Offset(rightX - arrow, axisY - arrow * 0.7f), strokeWidth = 2.dp.toPx())
                 drawLine(axisColor, Offset(rightX, axisY), Offset(rightX - arrow, axisY + arrow * 0.7f), strokeWidth = 2.dp.toPx())
 
-                // Tick marks & numbers
+                // Tick marks & numbers (reusing cached Paint instances)
                 val step = when {
                     span <= 10.0 -> 1.0
                     span <= 24.0 -> 2.0
                     span <= 60.0 -> 5.0
                     else -> 10.0
                 }
-                val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = axisColor.toArgb()
-                    textSize = 10.dp.toPx()
-                    textAlign = Paint.Align.CENTER
-                }
-                val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = primaryColor.toArgb()
-                    textSize = 11.dp.toPx()
-                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                    textAlign = Paint.Align.CENTER
-                }
+                tickPaint.color = axisColor.toArgb()
+                tickPaint.textSize = 10.dp.toPx()
+                boldPaint.color = primaryColor.toArgb()
+                boldPaint.textSize = 11.dp.toPx()
 
                 var t = ceil(minVal / step) * step
                 while (t <= maxVal + 1e-6) {

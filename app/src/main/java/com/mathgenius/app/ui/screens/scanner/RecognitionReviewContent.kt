@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +101,7 @@ fun RecognitionReviewContent(
     val extended = MathGeniusThemeTokens.colors
     val ocrResult = recognizedQuestion.ocrResult
 
-    val croppedPreview = remember(
+    val croppedBitmap = remember(
         capturedImage?.jpegBytes,
         capturedImage?.rotationDegrees,
         capturedImage?.cropRect
@@ -117,12 +118,19 @@ fun RecognitionReviewContent(
                 null
             } else {
                 val cropped = ImagePreprocessor.cropBitmap(decoded, capturedImage.cropRect)
-                val img = cropped.asImageBitmap()
                 if (cropped !== decoded) decoded.recycle()
-                img
+                cropped
             }
         }
     }
+    DisposableEffect(croppedBitmap) {
+        onDispose {
+            if (croppedBitmap != null && !croppedBitmap.isRecycled) {
+                croppedBitmap.recycle()
+            }
+        }
+    }
+    val croppedPreview = remember(croppedBitmap) { croppedBitmap?.asImageBitmap() }
 
     val quickCorrectionTokens = remember {
         listOf(

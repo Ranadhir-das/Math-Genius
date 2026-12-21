@@ -110,4 +110,10 @@ sealed interface RecognitionOutcome {
 interface OfflineQuestionRecognizer {
     suspend fun isModelReady(): Boolean
     suspend fun recognize(input: RecognitionImageInput): RecognitionOutcome
+
+    /**
+     * Releases any native/model resources held while idle (e.g. during low-memory trim).
+     * Implementations recreate resources lazily if recognition is requested again.
+     */
+    fun releaseResources() = Unit
 }

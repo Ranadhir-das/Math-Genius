@@ -154,9 +154,14 @@ class GeometryAndAdvancedUiTest {
         assertTrue(trig is OrchestratedSolverOutcome.SolvedLocally)
         assertEquals("1/2", (trig as OrchestratedSolverOutcome.SolvedLocally).solved.finalAnswer)
 
-        // Calculus remains honestly flagged as requiring online assistance (not falsely claimed offline)
+        // Phase 7 Calculus solves supported expressions completely offline
         val calc = orchestrator.solveFromSolver("derivative(x^2)", "derivative(x^2)", MathCategory.CALCULUS)
-        assertTrue(calc is OrchestratedSolverOutcome.UnsupportedOfflineRequiresOnline)
+        assertTrue(calc is OrchestratedSolverOutcome.SolvedLocally)
+        assertEquals("2x", (calc as OrchestratedSolverOutcome.SolvedLocally).solved.finalAnswer)
+
+        // Non-elementary calculus remains honestly flagged as requiring online assistance
+        val unsupportedCalc = orchestrator.solveFromSolver("integrate(e^(x^2))", "integrate(e^(x^2))", MathCategory.CALCULUS)
+        assertTrue(unsupportedCalc is OrchestratedSolverOutcome.UnsupportedOfflineRequiresOnline)
     }
 
     private class FakePrefs(initial: UserPreferences) : PreferencesRepository {

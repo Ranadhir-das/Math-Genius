@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,13 +67,21 @@ fun ImageCropAdjustContent(
     onRecognize: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val previewBitmap = remember(imageData.jpegBytes, imageData.rotationDegrees) {
+    val decodedBitmap = remember(imageData.jpegBytes, imageData.rotationDegrees) {
         ImagePreprocessor.decodeBoundedFromBytes(
             bytes = imageData.jpegBytes,
             maxEdgePx = 1080,
             rotationDegrees = imageData.rotationDegrees
-        )?.asImageBitmap()
+        )
     }
+    DisposableEffect(decodedBitmap) {
+        onDispose {
+            if (decodedBitmap != null && !decodedBitmap.isRecycled) {
+                decodedBitmap.recycle()
+            }
+        }
+    }
+    val previewBitmap = remember(decodedBitmap) { decodedBitmap?.asImageBitmap() }
 
     val latestCrop by rememberUpdatedState(imageData.cropRect)
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }

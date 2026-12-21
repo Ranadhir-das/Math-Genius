@@ -283,7 +283,8 @@ fun MathGeniusApp(
                     },
                     onToggleBookmark = historyViewModel::onToggleBookmark,
                     onDeleteSolution = historyViewModel::onDeleteSolution,
-                    onOpenSolver = { navigateToTopLevel(MathGeniusRoutes.SOLVER_BASE) }
+                    onOpenSolver = { navigateToTopLevel(MathGeniusRoutes.SOLVER_BASE) },
+                    onLoadMore = historyViewModel::onLoadMore
                 )
             }
 

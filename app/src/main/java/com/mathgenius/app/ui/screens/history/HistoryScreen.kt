@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.mathgenius.app.ui.designsystem.components.MathGeniusEmptyState
 import com.mathgenius.app.ui.designsystem.components.MathGeniusLoadingIndicator
+import com.mathgenius.app.ui.designsystem.components.MathGeniusSecondaryButton
 import com.mathgenius.app.ui.designsystem.components.MathGeniusStatusIndicator
 import com.mathgenius.app.ui.designsystem.components.SolutionHistoryCard
 import com.mathgenius.app.ui.designsystem.components.StatusTone
@@ -35,7 +36,8 @@ fun HistoryScreen(
     onToggleBookmark: (Long, Boolean) -> Unit,
     onDeleteSolution: (Long) -> Unit,
     onOpenSolver: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLoadMore: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -128,6 +130,17 @@ fun HistoryScreen(
                         onToggleBookmark = { onToggleBookmark(record.id, record.isBookmarked) },
                         onDelete = { onDeleteSolution(record.id) }
                     )
+                }
+                if (uiState.hasMore) {
+                    item(key = "load_more", contentType = "load_more") {
+                        MathGeniusSecondaryButton(
+                            text = "Load more solutions (${uiState.solutions.size} shown)",
+                            onClick = onLoadMore,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = MathGeniusSpacing.xs)
+                        )
+                    }
                 }
             }
         }

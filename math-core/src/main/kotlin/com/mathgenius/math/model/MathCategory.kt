@@ -73,11 +73,11 @@ enum class MathCategory(
         storageKey = "calculus",
         displayName = "Calculus",
         symbolBadge = "∫",
-        shortDescription = "Limits, derivatives & basic integrals",
+        shortDescription = "Derivatives, integrals, limits & extrema",
         plannedCapabilities = listOf(
-            "Symbolic differentiation using power, product, quotient, and chain rules",
-            "Definite and indefinite polynomial integration",
-            "Basic limit evaluation and critical point analysis"
+            "Symbolic differentiation (power, product, quotient, chain, trig, exp & log rules)",
+            "Indefinite (+ C) and definite integration with independent derivative & Simpson checks",
+            "Limits (direct substitution, 0/0 factoring, one-sided, trig & ±∞) plus tangent lines, critical points & rates of change"
         )
     ),
     STATISTICS(
