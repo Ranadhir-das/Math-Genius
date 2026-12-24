@@ -74,6 +74,12 @@ object MathTokenizer {
     private val MULTIPLIED_BY_REGEX = Regex("""(?i)\s+(?:multiplied\s+by|times)\s+""")
     private val SQUARE_ROOT_OF_REGEX = Regex("""(?i)\bsquare\s+root\s+of\s+""")
     private val CUBE_ROOT_OF_REGEX = Regex("""(?i)\bcube\s+root\s+of\s+""")
+    private val UNICODE_SUPERSCRIPT_RUN = Regex("""[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+""")
+    private val SUPERSCRIPT_CHAR_MAP = mapOf(
+        '⁰' to '0', '¹' to '1', '²' to '2', '³' to '3', '⁴' to '4',
+        '⁵' to '5', '⁶' to '6', '⁷' to '7', '⁸' to '8', '⁹' to '9',
+        '⁺' to '+', '⁻' to '-'
+    )
 
     fun normalizeSymbols(raw: String): String {
         var s = raw.trim()
@@ -81,6 +87,7 @@ object MathTokenizer {
             .replace('×', '*')
             .replace('·', '*')
             .replace('∙', '*')
+            .replace('∗', '*')
             .replace('÷', '/')
             .replace('−', '-')
             .replace('–', '-')
@@ -89,16 +96,11 @@ object MathTokenizer {
             .replace("]", ")")
             .replace("{", "(")
             .replace("}", ")")
-            .replace("²", "^2")
-            .replace("³", "^3")
-            .replace("⁴", "^4")
-            .replace("⁵", "^5")
-            .replace("⁶", "^6")
-            .replace("⁷", "^7")
-            .replace("⁸", "^8")
-            .replace("⁹", "^9")
-            .replace("⁰", "^0")
-            .replace("¹", "^1")
+        s = UNICODE_SUPERSCRIPT_RUN.replace(s) { m ->
+            val mapped = m.value.map { SUPERSCRIPT_CHAR_MAP[it] ?: it }.joinToString("")
+            if (mapped.length == 1 && mapped[0].isDigit()) "^$mapped" else "^($mapped)"
+        }
+        s = s
             .replace("√(", "sqrt(")
             .replace("∛(", "cbrt(")
 

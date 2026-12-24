@@ -58,7 +58,29 @@ Monitor service readiness with unthrottled `GET /api/v1/health/`.
 
 ---
 
-## 4. Connecting Android Release Builds
+## 4. Deploying on Render.com (HTTPS Ready for Real Phones)
+
+The repository includes a root [render.yaml](../render.yaml) Blueprint and automatic `RENDER_EXTERNAL_HOSTNAME` support in `backend/mathgenius_backend/settings/production.py`:
+
+1. Create a new **Web Service** (or **Blueprint**) on Render connected to `Ranadhir-das/Math-Genius` (`main` branch).
+2. Settings (auto-populated if using Blueprint):
+   - **Root Directory:** `backend`
+   - **Build Command:** `pip install -r requirements.txt && python manage.py migrate --noinput`
+   - **Start Command:** `gunicorn mathgenius_backend.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 30`
+   - **Health Check Path:** `/api/v1/health/`
+3. Set Environment Variables in the Render Dashboard:
+   - `DJANGO_ENV=production`
+   - `DJANGO_DEBUG=false`
+   - `DJANGO_SECRET_KEY` (auto-generated strong random string)
+   - `AI_PROVIDER=gemini` (or `openai`)
+   - `GEMINI_API_KEY=<your key>` (or `OPENAI_API_KEY=<your key>`)
+   - `GEMINI_STORE_INTERACTIONS=false`
+4. Verify `https://<your-service>.onrender.com/api/v1/health/` returns `{"status":"ok", "ai_configured": true}`.
+5. On your Android phone, open **Math Genius → Settings → AI Backend URL**, enter `https://<your-service>.onrender.com/`, tap **Save**, then **Test Connection** (HTTPS works directly over Wi-Fi or mobile data with zero USB or cleartext setup).
+
+---
+
+## 5. Connecting Android Release Builds
 
 - Release builds enforce HTTPS-only traffic via `app/src/main/res/xml/network_security_config.xml` (`cleartextTrafficPermitted="false"`) and `RetrofitOnlineAiService(enforceHttps = !BuildConfig.DEBUG)`.
 - Pass the production HTTPS endpoint at build time without committing secrets:

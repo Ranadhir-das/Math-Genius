@@ -223,4 +223,76 @@ class MathOcrPostProcessorTest {
         assertEquals("2x + 5 = 15", result.reconstructedExpression)
         assertTrue(result.isParserReady)
     }
+
+    @Test
+    fun reconstructsSquareRootVinculumScopeAndSuperscriptsFromRealDeviceGeometryAndSolves() = runTest {
+        // Reproduces exact pixel measurements from a real phone camera scan of `5 − √(3² + 4²)`:
+        // ML Kit read the tall √ hook as 'V' and paired it with a wide vinculum bar over `3² + 4²`.
+        val elem5 = OcrElement("5", OcrBox(45f, 89f, 88f, 149f), 0.96f, listOf(OcrSymbol("5", OcrBox(45f, 89f, 88f, 149f), 0.96f)))
+        val elemMinus = OcrElement("-", OcrBox(123f, 118f, 189f, 123f), 0.85f, listOf(OcrSymbol("-", OcrBox(123f, 118f, 189f, 123f), 0.85f)))
+        val elemV32 = OcrElement(
+            text = "V32",
+            box = OcrBox(226f, 58f, 380f, 160f),
+            confidence = 0.72f,
+            symbols = listOf(
+                OcrSymbol("V", OcrBox(226f, 58f, 289f, 160f), 0.65f),
+                OcrSymbol("3", OcrBox(307f, 82f, 343f, 143f), 0.90f),
+                OcrSymbol("2", OcrBox(354f, 75f, 380f, 119f), 0.88f)
+            )
+        )
+        val elemPlus = OcrElement("+", OcrBox(415f, 90f, 472f, 144f), 0.90f, listOf(OcrSymbol("+", OcrBox(415f, 90f, 472f, 144f), 0.90f)))
+        val elem42 = OcrElement(
+            text = "42",
+            box = OcrBox(503f, 72f, 583f, 139f),
+            confidence = 0.89f,
+            symbols = listOf(
+                OcrSymbol("4", OcrBox(503f, 78f, 548f, 139f), 0.92f),
+                OcrSymbol("2", OcrBox(554f, 72f, 583f, 115f), 0.87f)
+            )
+        )
+
+        val doc = OcrRawDocument(
+            lines = listOf(
+                OcrLine(
+                    text = "5 - V32 + 42",
+                    box = OcrBox(45f, 58f, 583f, 160f),
+                    confidence = 0.85f,
+                    elements = listOf(elem5, elemMinus, elemV32, elemPlus, elem42)
+                )
+            ),
+            imageWidth = 601,
+            imageHeight = 224,
+            // Slightly tilted vinculum bar spanning from right edge of √ hook past 4²
+            horizontalBars = listOf(HorizontalBarHint(OcrBox(284f, 43f, 601f, 54f)))
+        )
+
+        val result = postProcessor.process(doc)
+        assertEquals("5 - √(3^2 + 4^2)", result.reconstructedExpression)
+        assertTrue(result.detectedStructures.contains("Square root vinculum"))
+        assertTrue(result.detectedStructures.contains("Superscript exponent"))
+        assertTrue(result.isParserReady)
+
+        // End-to-end offline deterministic solve & verification: 5 - √(9 + 16) = 5 - 5 = 0
+        val solved = solver.solve(MathProblemRequest(result.reconstructedExpression)) as SolveOutcome.Solved
+        assertEquals("0", solved.finalAnswer)
+        assertEquals(com.mathgenius.math.model.VerificationStatus.VERIFIED, solved.verification.status)
+    }
+
+    @Test
+    fun solverHandlesTrailingEqualsUnicodeNegativePowersAndRightImplicitMultiplication() = runTest {
+        val trailingEq = solver.solve(MathProblemRequest("5 - √(3² + 4²) = ?")) as SolveOutcome.Solved
+        assertEquals("0", trailingEq.finalAnswer)
+
+        val trailingPlain = solver.solve(MathProblemRequest("2 + 3 × 4 =")) as SolveOutcome.Solved
+        assertEquals("14", trailingPlain.finalAnswer)
+
+        val negSuper = solver.solve(MathProblemRequest("2⁻³")) as SolveOutcome.Solved
+        assertEquals("1/8", negSuper.finalAnswer)
+
+        val multiDigitSuper = solver.solve(MathProblemRequest("2¹⁰")) as SolveOutcome.Solved
+        assertEquals("1024", multiDigitSuper.finalAnswer)
+
+        val rightImplicit = solver.solve(MathProblemRequest("(2+3)4")) as SolveOutcome.Solved
+        assertEquals("20", rightImplicit.finalAnswer)
+    }
 }

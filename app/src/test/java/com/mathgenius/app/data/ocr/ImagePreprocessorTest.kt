@@ -108,4 +108,112 @@ class ImagePreprocessorTest {
             bmp.recycle()
         }
     }
+
+    @Test
+    fun refinesTiltedVinculumTightInkBoxesAndDisambiguatesPlusFromDigitFour() {
+        val w = 400
+        val h = 180
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(w * h) { Color.rgb(210, 210, 205) }
+        val ink = Color.rgb(35, 35, 40)
+
+        fun fillRect(x0: Int, y0: Int, x1: Int, y1: Int) {
+            for (y in y0.coerceAtLeast(0) until y1.coerceAtMost(h)) {
+                val row = y * w
+                for (x in x0.coerceAtLeast(0) until x1.coerceAtMost(w)) pixels[row + x] = ink
+            }
+        }
+
+        // 1. Draw a slightly tilted (~2°) square-root vinculum overbar across x=120..380, y=28..35
+        for (x in 120 until 380) {
+            val y = 34 - ((x - 120) * 6) / 260
+            fillRect(x, y, x + 1, y + 4)
+        }
+
+        // 2. Draw base digit '3' (y=60..120) and raised smaller superscript '2' (y=52..92) below the bar
+        fillRect(140, 60, 172, 120)
+        fillRect(182, 52, 204, 92)
+
+        // 3. Draw a symmetric mathematical '+' cross at x=230..280, y=68..118 (empty 4 corners!)
+        fillRect(230, 89, 280, 97) // horizontal arm
+        fillRect(251, 68, 259, 118) // vertical arm
+
+        // 4. Draw an actual digit '4' at x=310..356, y=60..120 (heavy ink in top-right & bottom-right corners)
+        fillRect(344, 60, 352, 120) // right vertical stem
+        fillRect(310, 96, 356, 104) // low crossbar
+        for (k in 0 until 36) {
+            fillRect(344 - k, 60 + k, 350 - k, 66 + k) // diagonal stroke
+        }
+
+        bmp.setPixels(pixels, 0, w, 0, 0, w, h)
+        val pre = ImagePreprocessor.preprocessForOcr(bmp)
+        try {
+            // Tilted vinculum overbar must be detected
+            assertTrue(
+                "Expected tilted vinculum bar in ${pre.horizontalBars}",
+                pre.horizontalBars.any { it.box.width >= 200f && it.box.centerY in 25f..42f }
+            )
+
+            // Tightening ML Kit's sloppy full-line boxes (y=26..126) must strip the overbar and reveal raised superscript
+            val refinedBase = ImagePreprocessor.refineOcrGlyph(
+                text = "3",
+                rawBox = com.mathgenius.math.ocr.OcrBox(136f, 26f, 176f, 126f),
+                isIsolatedSingleCharElement = false,
+                gray = pre.grayLuminance,
+                imgW = pre.widthPx,
+                imgH = pre.heightPx,
+                inkThreshold = pre.inkThreshold,
+                horizontalBars = pre.horizontalBars
+            )
+            val refinedSuper = ImagePreprocessor.refineOcrGlyph(
+                text = "2",
+                rawBox = com.mathgenius.math.ocr.OcrBox(178f, 26f, 208f, 126f),
+                isIsolatedSingleCharElement = false,
+                gray = pre.grayLuminance,
+                imgW = pre.widthPx,
+                imgH = pre.heightPx,
+                inkThreshold = pre.inkThreshold,
+                horizontalBars = pre.horizontalBars
+            )
+            assertTrue(
+                "Expected tightened superscript height (${refinedSuper.tightenedBox.height}) <= 0.80 * base (${refinedBase.tightenedBox.height})",
+                refinedSuper.tightenedBox.height <= refinedBase.tightenedBox.height * 0.80f
+            )
+            assertTrue(
+                "Expected tightened superscript bottom (${refinedSuper.tightenedBox.bottom}) clearly higher than base (${refinedBase.tightenedBox.bottom})",
+                refinedSuper.tightenedBox.bottom < refinedBase.tightenedBox.bottom - 18f
+            )
+
+            // Isolated '+' misread by ML Kit as '4' MUST be corrected to '+'
+            val correctedPlus = ImagePreprocessor.refineOcrGlyph(
+                text = "4",
+                rawBox = com.mathgenius.math.ocr.OcrBox(226f, 64f, 284f, 122f),
+                isIsolatedSingleCharElement = true,
+                gray = pre.grayLuminance,
+                imgW = pre.widthPx,
+                imgH = pre.heightPx,
+                inkThreshold = pre.inkThreshold,
+                horizontalBars = pre.horizontalBars
+            )
+            assertEquals("+", correctedPlus.text)
+            assertTrue(correctedPlus.correctedToPlus)
+
+            // Genuine digit '4' MUST remain '4' (zero false positives)
+            val realFour = ImagePreprocessor.refineOcrGlyph(
+                text = "4",
+                rawBox = com.mathgenius.math.ocr.OcrBox(306f, 56f, 360f, 124f),
+                isIsolatedSingleCharElement = true,
+                gray = pre.grayLuminance,
+                imgW = pre.widthPx,
+                imgH = pre.heightPx,
+                inkThreshold = pre.inkThreshold,
+                horizontalBars = pre.horizontalBars
+            )
+            assertEquals("4", realFour.text)
+            assertFalse(realFour.correctedToPlus)
+        } finally {
+            pre.enhancedBitmap.recycle()
+            bmp.recycle()
+        }
+    }
 }

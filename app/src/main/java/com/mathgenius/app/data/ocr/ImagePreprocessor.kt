@@ -32,7 +32,17 @@ import kotlin.math.sqrt
 data class PreprocessedOcrBitmap(
     val enhancedBitmap: Bitmap,
     val qualityReport: ImageQualityReport,
-    val horizontalBars: List<HorizontalBarHint>
+    val horizontalBars: List<HorizontalBarHint>,
+    val grayLuminance: ByteArray = ByteArray(0),
+    val widthPx: Int = enhancedBitmap.width,
+    val heightPx: Int = enhancedBitmap.height,
+    val inkThreshold: Int = 140
+)
+
+data class RefinedOcrGlyph(
+    val text: String,
+    val tightenedBox: OcrBox,
+    val correctedToPlus: Boolean = false
 )
 
 /**
@@ -409,8 +419,27 @@ object ImagePreprocessor {
                 gray
             }
 
-            // 4. Detect horizontal fraction bars (long thin dark horizontal runs)
-            val horizontalBars = detectHorizontalFractionBarsBytes(finalGray, w, h)
+            // Compute adaptive ink threshold from stretched grayscale histogram
+            val postHist = IntArray(256)
+            for (i in 0 until total) {
+                postHist[finalGray[i].toInt() and 0xFF]++
+            }
+            var postAcc = 0
+            var postP2 = 0
+            var postMedian = 220
+            val medTarget = total / 2
+            for (b in 0..255) {
+                postAcc += postHist[b]
+                if (postP2 == 0 && postAcc >= lowTarget) postP2 = b
+                if (postAcc >= medTarget) {
+                    postMedian = b
+                    break
+                }
+            }
+            val adaptiveInkThreshold = ((postP2 + postMedian) / 2).coerceIn(100, 175)
+
+            // 4. Detect horizontal fraction bars & square-root vinculum overbars (tilt-tolerant)
+            val horizontalBars = detectHorizontalFractionBarsBytes(finalGray, w, h, adaptiveInkThreshold)
 
             // 5. Reuse `pixels` buffer in-place for ARGB output (zero extra IntArray allocation)
             for (i in 0 until total) {
@@ -423,7 +452,11 @@ object ImagePreprocessor {
             return PreprocessedOcrBitmap(
                 enhancedBitmap = enhanced,
                 qualityReport = quality,
-                horizontalBars = horizontalBars
+                horizontalBars = horizontalBars,
+                grayLuminance = finalGray,
+                widthPx = w,
+                heightPx = h,
+                inkThreshold = adaptiveInkThreshold
             )
         } finally {
             if (shouldRecycleWorking) working.recycle()
@@ -455,17 +488,21 @@ object ImagePreprocessor {
 
     /**
      * Scans rows of the normalized grayscale byte buffer for thin, wide dark horizontal segments
-     * indicative of stacked fraction bars.
+     * indicative of stacked fraction bars OR square-root vinculum overbars.
+     *
+     * Tolerates small handheld camera tilt (±4°) by merging vertically adjacent runs that overlap
+     * horizontally and checking average per-column stroke thickness rather than only total bbox height.
      */
     private fun detectHorizontalFractionBarsBytes(
         gray: ByteArray,
         w: Int,
-        h: Int
+        h: Int,
+        darkThreshold: Int = 140
     ): List<HorizontalBarHint> {
         if (w < 40 || h < 24) return emptyList()
-        val darkThreshold = 135
         val minBarWidth = max(20, (w * 0.08f).roundToInt())
-        val maxBarThickness = max(8, (h * 0.05f).roundToInt())
+        val maxTotalHeight = max(16, (h * 0.14f).roundToInt())
+        val maxAvgStrokeThickness = max(9f, h * 0.055f)
 
         data class Run(val y: Int, val left: Int, val right: Int)
 
@@ -488,7 +525,7 @@ object ImagePreprocessor {
         }
         if (runs.isEmpty()) return emptyList()
 
-        // Merge vertically adjacent runs with similar horizontal span into bar boxes
+        // Merge vertically adjacent runs belonging to the same horizontal or slightly tilted bar
         val merged = mutableListOf<OcrBox>()
         val used = BooleanArray(runs.size)
         for (i in runs.indices) {
@@ -498,6 +535,7 @@ object ImagePreprocessor {
             var maxY = runs[i].y
             var minX = runs[i].left
             var maxX = runs[i].right
+            var darkPixelArea = (runs[i].right - runs[i].left).toLong()
 
             for (j in i + 1 until runs.size) {
                 if (used[j]) continue
@@ -505,21 +543,189 @@ object ImagePreprocessor {
                 if (r.y - maxY <= 2) {
                     val overlap = (min(maxX, r.right) - max(minX, r.left)).coerceAtLeast(0)
                     val minSpan = min(maxX - minX, r.right - r.left).coerceAtLeast(1)
-                    if (overlap.toFloat() / minSpan >= 0.65f) {
+                    if (overlap.toFloat() / minSpan >= 0.30f) {
                         used[j] = true
                         maxY = r.y
                         minX = min(minX, r.left)
                         maxX = max(maxX, r.right)
+                        darkPixelArea += (r.right - r.left).toLong()
                     }
                 }
             }
-            val thickness = maxY - minY + 1
+            val totalHeight = maxY - minY + 1
             val barWidth = maxX - minX
-            if (thickness <= maxBarThickness && barWidth >= thickness * 4) {
+            val avgThickness = darkPixelArea.toFloat() / barWidth.coerceAtLeast(1)
+            if (totalHeight <= maxTotalHeight &&
+                avgThickness <= maxAvgStrokeThickness &&
+                barWidth >= max(24f, avgThickness * 4.5f)
+            ) {
                 merged.add(OcrBox(minX.toFloat(), minY.toFloat(), maxX.toFloat(), (maxY + 1).toFloat()))
             }
         }
         return merged.map { HorizontalBarHint(it) }
+    }
+
+    /**
+     * Tightens an ML Kit symbol bounding box to actual dark ink extents (excluding any wide
+     * radical vinculum bar passing above the symbol) so raised superscripts (e.g. `3²`, `4²`)
+     * expose their true height and baseline offset, and verifies isolated `+` glyphs misread
+     * by Latin OCR as `4`, `t`, `T`, `f`, or `†`.
+     */
+    fun refineOcrGlyph(
+        text: String,
+        rawBox: OcrBox,
+        isIsolatedSingleCharElement: Boolean,
+        gray: ByteArray,
+        imgW: Int,
+        imgH: Int,
+        inkThreshold: Int,
+        horizontalBars: List<HorizontalBarHint>
+    ): RefinedOcrGlyph {
+        if (gray.size < imgW * imgH || imgW <= 0 || imgH <= 0) {
+            return RefinedOcrGlyph(text = text, tightenedBox = rawBox)
+        }
+        val boxL = rawBox.left.roundToInt().coerceIn(0, imgW - 1)
+        val boxR = rawBox.right.roundToInt().coerceIn(boxL + 1, imgW)
+        var boxT = rawBox.top.roundToInt().coerceIn(0, imgH - 1)
+        val boxB = rawBox.bottom.roundToInt().coerceIn(boxT + 1, imgH)
+
+        // Exclude any wide vinculum overbar sitting across the upper strip of this symbol's box
+        val rawW = (boxR - boxL).toFloat()
+        val rawH = (boxB - boxT).toFloat()
+        if (rawW >= 6f && rawH >= 12f) {
+            for (bar in horizontalBars) {
+                val b = bar.box
+                val overlapsX = min(b.right, rawBox.right) - max(b.left, rawBox.left)
+                val coversMostly = overlapsX >= rawW * 0.55f && b.width >= rawW * 1.8f
+                val inUpperStrip = b.bottom >= rawBox.top - 2f && b.bottom <= rawBox.top + rawH * 0.38f
+                if (coversMostly && inUpperStrip) {
+                    val clippedTop = (b.bottom.roundToInt() + 2).coerceIn(boxT, boxB - 1)
+                    if (clippedTop < boxB - 4) {
+                        boxT = clippedTop
+                    }
+                }
+            }
+        }
+
+        // Tighten to actual dark ink pixel bounds
+        var inkL = boxR
+        var inkR = boxL
+        var inkT = boxB
+        var inkB = boxT
+        var darkCount = 0
+        for (y in boxT until boxB) {
+            val row = y * imgW
+            for (x in boxL until boxR) {
+                if ((gray[row + x].toInt() and 0xFF) < inkThreshold) {
+                    if (x < inkL) inkL = x
+                    if (x > inkR) inkR = x
+                    if (y < inkT) inkT = y
+                    if (y > inkB) inkB = y
+                    darkCount++
+                }
+            }
+        }
+
+        val tightened = if (darkCount >= 4 && inkR > inkL && inkB > inkT) {
+            OcrBox(inkL.toFloat(), inkT.toFloat(), (inkR + 1).toFloat(), (inkB + 1).toFloat())
+        } else {
+            rawBox
+        }
+
+        // Disambiguate isolated '+' misread by Latin OCR as '4', 't', 'T', 'f', '†' using 3x3 cross morphology
+        val isPlusConfusable = isIsolatedSingleCharElement &&
+            text.length == 1 &&
+            text[0] in setOf('4', 't', 'T', 'f', '†')
+        if (isPlusConfusable && isSymmetricPlusGlyph(tightened, gray, imgW, imgH, inkThreshold)) {
+            return RefinedOcrGlyph(text = "+", tightenedBox = tightened, correctedToPlus = true)
+        }
+
+        return RefinedOcrGlyph(text = text, tightenedBox = tightened, correctedToPlus = false)
+    }
+
+    /**
+     * Deterministically distinguishes a symmetric mathematical `+` cross from digits like `4` or
+     * letters like `t`/`f`:
+     * - Near-square aspect ratio (`0.68..1.45`)
+     * - Horizontal stroke spanning >= 82% of width across the vertical middle band (`30%..70%`)
+     * - Vertical stroke spanning >= 82% of height across the horizontal middle band (`30%..70%`)
+     * - All 4 outer corner cells (3×3 grid corners) nearly ink-free (`<= 0.09` dark density)
+     * - Center cell (`>= 0.25`) and all 4 cardinal arms (`>= 0.10`) clearly inked
+     */
+    fun isSymmetricPlusGlyph(
+        box: OcrBox,
+        gray: ByteArray,
+        imgW: Int,
+        imgH: Int,
+        inkThreshold: Int
+    ): Boolean {
+        val l = box.left.roundToInt().coerceIn(0, imgW - 1)
+        val r = box.right.roundToInt().coerceIn(l + 1, imgW)
+        val t = box.top.roundToInt().coerceIn(0, imgH - 1)
+        val b = box.bottom.roundToInt().coerceIn(t + 1, imgH)
+        val gw = r - l
+        val gh = b - t
+        if (gw < 9 || gh < 9) return false
+
+        val aspect = gw.toFloat() / gh.toFloat()
+        if (aspect < 0.68f || aspect > 1.45f) return false
+
+        // 3x3 grid dark pixel densities
+        val density = FloatArray(9)
+        for (gy in 0..2) {
+            val cy0 = t + (gy * gh) / 3
+            val cy1 = (t + ((gy + 1) * gh) / 3).coerceAtLeast(cy0 + 1)
+            for (gx in 0..2) {
+                val cx0 = l + (gx * gw) / 3
+                val cx1 = (l + ((gx + 1) * gw) / 3).coerceAtLeast(cx0 + 1)
+                var dark = 0
+                for (yy in cy0 until cy1) {
+                    val row = yy * imgW
+                    for (xx in cx0 until cx1) {
+                        if ((gray[row + xx].toInt() and 0xFF) < inkThreshold) dark++
+                    }
+                }
+                density[gy * 3 + gx] = dark.toFloat() / ((cx1 - cx0) * (cy1 - cy0)).coerceAtLeast(1)
+            }
+        }
+
+        // All 4 outer corners must be empty white (< 9% ink); digits like '4' have 30-55% ink in corners
+        if (density[0] > 0.09f || density[2] > 0.09f || density[6] > 0.09f || density[8] > 0.09f) {
+            return false
+        }
+        // Center intersection + all 4 cardinal arms must contain clear ink
+        if (density[4] < 0.25f) return false
+        if (density[1] < 0.10f || density[3] < 0.10f || density[5] < 0.10f || density[7] < 0.10f) {
+            return false
+        }
+
+        // Middle band horizontal & vertical stroke continuity
+        val midY0 = t + (gh * 0.30f).roundToInt()
+        val midY1 = (t + (gh * 0.70f).roundToInt()).coerceAtLeast(midY0 + 1).coerceAtMost(b)
+        var hCovered = 0
+        for (x in l until r) {
+            for (y in midY0 until midY1) {
+                if ((gray[y * imgW + x].toInt() and 0xFF) < inkThreshold) {
+                    hCovered++
+                    break
+                }
+            }
+        }
+        if (hCovered.toFloat() / gw < 0.82f) return false
+
+        val midX0 = l + (gw * 0.30f).roundToInt()
+        val midX1 = (l + (gw * 0.70f).roundToInt()).coerceAtLeast(midX0 + 1).coerceAtMost(r)
+        var vCovered = 0
+        for (y in t until b) {
+            val row = y * imgW
+            for (x in midX0 until midX1) {
+                if ((gray[row + x].toInt() and 0xFF) < inkThreshold) {
+                    vCovered++
+                    break
+                }
+            }
+        }
+        return vCovered.toFloat() / gh >= 0.82f
     }
 
     /**

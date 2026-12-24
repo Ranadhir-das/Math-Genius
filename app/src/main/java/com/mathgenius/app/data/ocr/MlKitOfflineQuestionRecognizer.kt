@@ -16,6 +16,9 @@ import com.mathgenius.math.ocr.OcrElement
 import com.mathgenius.math.ocr.OcrLine
 import com.mathgenius.math.ocr.OcrRawDocument
 import com.mathgenius.math.ocr.OcrSymbol
+import com.mathgenius.math.ocr.OcrWarning
+import com.mathgenius.math.ocr.OcrWarningCode
+import com.mathgenius.math.ocr.OcrWarningSeverity
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -92,16 +95,16 @@ class MlKitOfflineQuestionRecognizer(
 
                 val mlKitImage = InputImage.fromBitmap(enhanced, 0)
                 val mlKitText = awaitMlKitText(mlKitImage)
+                val extraWarnings = quality.warnings.toMutableList()
                 val rawDoc = mapMlKitTextToDocument(
                     text = mlKitText,
-                    imageWidth = enhanced.width,
-                    imageHeight = enhanced.height,
-                    horizontalBars = preprocessed.horizontalBars
+                    preprocessed = preprocessed,
+                    extraWarnings = extraWarnings
                 )
 
                 val mathResult = postProcessor.process(
                     document = rawDoc,
-                    extraImageWarnings = quality.warnings
+                    extraImageWarnings = extraWarnings
                 )
                 val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
 
@@ -147,31 +150,74 @@ class MlKitOfflineQuestionRecognizer(
 
     private fun mapMlKitTextToDocument(
         text: Text,
-        imageWidth: Int,
-        imageHeight: Int,
-        horizontalBars: List<com.mathgenius.math.ocr.HorizontalBarHint>
+        preprocessed: PreprocessedOcrBitmap,
+        extraWarnings: MutableList<OcrWarning>
     ): OcrRawDocument {
+        val gray = preprocessed.grayLuminance
+        val imgW = preprocessed.widthPx
+        val imgH = preprocessed.heightPx
+        val inkThreshold = preprocessed.inkThreshold
+        val bars = preprocessed.horizontalBars
+        var correctedPlusCount = 0
+
         val lines = mutableListOf<OcrLine>()
         for (block in text.textBlocks) {
             for (line in block.lines) {
                 val elements = line.elements.map { elem ->
-                    val symbols = elem.symbols.map { sym ->
-                        OcrSymbol(
-                            text = sym.text,
-                            box = sym.boundingBox.toOcrBox(),
-                            confidence = sym.confidence.takeIf { !it.isNaN() && it > 0f }
+                    val isIsolatedSingleChar = elem.text.trim().length == 1
+                    val symbols = if (elem.symbols.isNotEmpty()) {
+                        elem.symbols.map { sym ->
+                            val refined = ImagePreprocessor.refineOcrGlyph(
+                                text = sym.text,
+                                rawBox = sym.boundingBox.toOcrBox(),
+                                isIsolatedSingleCharElement = isIsolatedSingleChar && elem.symbols.size == 1,
+                                gray = gray,
+                                imgW = imgW,
+                                imgH = imgH,
+                                inkThreshold = inkThreshold,
+                                horizontalBars = bars
+                            )
+                            if (refined.correctedToPlus) correctedPlusCount++
+                            OcrSymbol(
+                                text = refined.text,
+                                box = refined.tightenedBox,
+                                confidence = sym.confidence.takeIf { !it.isNaN() && it > 0f }
+                            )
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val elemText = if (symbols.isNotEmpty()) {
+                        symbols.joinToString("") { it.text }
+                    } else {
+                        val refinedElem = ImagePreprocessor.refineOcrGlyph(
+                            text = elem.text,
+                            rawBox = elem.boundingBox.toOcrBox(),
+                            isIsolatedSingleCharElement = isIsolatedSingleChar,
+                            gray = gray,
+                            imgW = imgW,
+                            imgH = imgH,
+                            inkThreshold = inkThreshold,
+                            horizontalBars = bars
                         )
+                        if (refinedElem.correctedToPlus) correctedPlusCount++
+                        refinedElem.text
                     }
                     OcrElement(
-                        text = elem.text,
+                        text = elemText,
                         box = elem.boundingBox.toOcrBox(),
                         confidence = elem.confidence.takeIf { !it.isNaN() && it > 0f },
                         symbols = symbols
                     )
                 }
+                val rebuiltLineText = if (elements.isNotEmpty()) {
+                    elements.joinToString(" ") { it.text }
+                } else {
+                    line.text
+                }
                 lines.add(
                     OcrLine(
-                        text = line.text,
+                        text = rebuiltLineText,
                         box = line.boundingBox.toOcrBox(),
                         confidence = line.confidence.takeIf { !it.isNaN() && it > 0f },
                         elements = elements
@@ -179,11 +225,20 @@ class MlKitOfflineQuestionRecognizer(
                 )
             }
         }
+        if (correctedPlusCount > 0) {
+            extraWarnings.add(
+                OcrWarning(
+                    code = OcrWarningCode.PLUS_OPERATOR_RECONSTRUCTED,
+                    message = "Verified '+' operator from symmetric cross-stroke geometry — please confirm.",
+                    severity = OcrWarningSeverity.INFO
+                )
+            )
+        }
         return OcrRawDocument(
             lines = lines,
-            imageWidth = imageWidth,
-            imageHeight = imageHeight,
-            horizontalBars = horizontalBars
+            imageWidth = imgW,
+            imageHeight = imgH,
+            horizontalBars = bars
         )
     }
 

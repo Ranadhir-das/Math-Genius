@@ -89,8 +89,8 @@ class OfflineMathematicsSolver(
 
     override suspend fun solve(request: MathProblemRequest): SolveOutcome {
         return try {
-            val raw = request.rawInput.trim()
-            if (raw.isEmpty()) {
+            val rawTrimmed = request.rawInput.trim()
+            if (rawTrimmed.isEmpty()) {
                 return SolveOutcome.Failure(
                     status = SolveStatus.INVALID_INPUT,
                     title = "Empty Expression",
@@ -98,13 +98,19 @@ class OfflineMathematicsSolver(
                     position = 0
                 )
             }
-            if (raw.length > MathTokenizer.MAX_INPUT_LENGTH) {
+            if (rawTrimmed.length > MathTokenizer.MAX_INPUT_LENGTH) {
                 return SolveOutcome.Failure(
                     status = SolveStatus.INVALID_INPUT,
                     title = "Expression Too Long",
                     reason = "Input exceeds the offline safety limit of ${MathTokenizer.MAX_INPUT_LENGTH} characters."
                 )
             }
+
+            // Strip trailing '=' or '= ?' from textbook/OCR expressions (e.g. "5 - √(3^2 + 4^2) = ?")
+            // strictly when there is a single '=' at the very end so equations & invalid "1=2=3" stay intact.
+            val raw = TRAILING_EQUALS_REGEX.matchEntire(rawTrimmed)?.groupValues?.get(1)?.trim()
+                ?: rawTrimmed
+            val effectiveRequest = if (raw == rawTrimmed) request else request.copy(rawInput = raw)
 
             // Route to modular Phase 6/7 Calculus, Geometry & Advanced topic processors when syntax matches cleanly.
             // Standard Phase 2 expressions fall straight through untouched.
@@ -119,7 +125,7 @@ class OfflineMathematicsSolver(
             inequalitySolver.trySolve(raw)?.let { return normalizeOutcome(it) }
 
             // Phase 2 Core Parser & Solvers (Arithmetic, Fractions, Percentages, Algebra, Linear/Quadratic Equations)
-            val detailed = questionParser.parseDetailed(request)
+            val detailed = questionParser.parseDetailed(effectiveRequest)
             val parsed = detailed.parsedQuestion
 
             when (val cmd = detailed.command) {
@@ -251,5 +257,9 @@ class OfflineMathematicsSolver(
     private fun normalizeOutcome(outcome: SolveOutcome): SolveOutcome = when (outcome) {
         is SolveOutcome.Solved -> outcome.copy(steps = stepGenerator.normalizeSteps(outcome.steps))
         else -> outcome
+    }
+
+    companion object {
+        private val TRAILING_EQUALS_REGEX = Regex("""^([^=]+?)\s*=\s*\??$""")
     }
 }

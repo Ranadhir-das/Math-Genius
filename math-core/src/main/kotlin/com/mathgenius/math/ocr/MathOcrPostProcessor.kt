@@ -47,16 +47,24 @@ class MathOcrPostProcessor(
         val warnings = extraImageWarnings.toMutableList()
         val structures = mutableSetOf<String>()
 
-        // 1. Reconstruct each individual line using symbol/element geometry (superscripts & subscripts)
+        // 1. Reconstruct each individual line using symbol/element geometry (superscripts, subscripts & radical vinculums)
+        val consumedVinculumBars = mutableSetOf<HorizontalBarHint>()
         val lineEntries = nonBlankLines.map { line ->
-            val reconstructed = reconstructLineGeometry(line, warnings, structures)
+            val reconstructed = reconstructLineGeometry(
+                line = line,
+                horizontalBars = document.horizontalBars,
+                consumedVinculumBars = consumedVinculumBars,
+                warnings = warnings,
+                structures = structures
+            )
             LineEntry(line = line, reconstructed = reconstructed)
         }
 
-        // 2. Detect vertically stacked fractions across lines (with or without explicit bar token/hint)
+        // 2. Detect vertically stacked fractions across lines (excluding bars already matched as radical overbars)
+        val fractionBars = document.horizontalBars.filter { it !in consumedVinculumBars }
         val mergedLines = reconstructStackedFractions(
             entries = lineEntries,
-            horizontalBars = document.horizontalBars,
+            horizontalBars = fractionBars,
             warnings = warnings,
             structures = structures
         )
@@ -99,13 +107,8 @@ class MathOcrPostProcessor(
             )
         }
 
-        // 7. Dry-run compatibility check against existing Phase 2 parser
-        val parseOk = primaryExpression.isNotBlank() && try {
-            parser.parseDetailed(MathProblemRequest(rawInput = primaryExpression))
-            true
-        } catch (_: Exception) {
-            false
-        }
+        // 7. Dry-run compatibility check against offline parser (Phase 2 + trailing '=' + Phase 6/7 forms)
+        val parseOk = primaryExpression.isNotBlank() && isLikelyOfflineParseable(primaryExpression)
 
         if (!parseOk && primaryExpression.isNotBlank()) {
             warnings.add(
@@ -169,6 +172,8 @@ class MathOcrPostProcessor(
 
     private fun reconstructLineGeometry(
         line: OcrLine,
+        horizontalBars: List<HorizontalBarHint>,
+        consumedVinculumBars: MutableSet<HorizontalBarHint>,
         warnings: MutableList<OcrWarning>,
         structures: MutableSet<String>
     ): String {
@@ -193,11 +198,71 @@ class MathOcrPostProcessor(
         if (units.size < 2) return line.text.trim()
 
         val sorted = units.sortedBy { it.box.left }
+        val lineH = line.box.height.coerceAtLeast(
+            sorted.maxOfOrNull { it.box.height } ?: 1f
+        ).coerceAtLeast(1f)
+
+        // Detect square-root vinculum overbars paired with a radical hook ('√', 'V', 'v', '✓')
+        val radicalCloseByOpenIdx = mutableMapOf<Int, Int>()
+        if (horizontalBars.isNotEmpty()) {
+            for (i in sorted.indices) {
+                val u = sorted[i]
+                if (u.text !in RADICAL_HOOK_TOKENS) continue
+                val hookBox = u.box
+                val matchingBar = horizontalBars.firstOrNull { hint ->
+                    if (hint in consumedVinculumBars) return@firstOrNull false
+                    val b = hint.box
+                    val wideEnough = b.width >= maxOf(24f, hookBox.width * 0.75f)
+                    val nearHookRight = b.left >= hookBox.left - lineH * 0.25f &&
+                        b.left <= hookBox.right + lineH * 1.15f
+                    val inUpperBand = b.top >= minOf(hookBox.top, line.box.top) - lineH * 0.85f &&
+                        b.bottom <= maxOf(hookBox.centerY, line.box.centerY) + lineH * 0.15f
+                    wideEnough && nearHookRight && inUpperBand
+                } ?: continue
+
+                // Find the furthest unit covered underneath this vinculum overbar
+                val b = matchingBar.box
+                var lastCoveredIdx = -1
+                for (j in i + 1 until sorted.size) {
+                    val cx = sorted[j].box.centerX
+                    if (cx >= b.left - lineH * 0.25f && cx <= b.right + lineH * 0.45f) {
+                        lastCoveredIdx = j
+                    } else if (cx > b.right + lineH * 0.45f) {
+                        break
+                    }
+                }
+                if (lastCoveredIdx > i) {
+                    // If the bar stops right over a base digit whose trailing superscript sits just past bar.right, include it
+                    while (lastCoveredIdx + 1 < sorted.size) {
+                        val baseB = sorted[lastCoveredIdx].box
+                        val nextB = sorted[lastCoveredIdx + 1].box
+                        val nextTxt = sorted[lastCoveredIdx + 1].text
+                        val isTrailingSuper = nextB.left - baseB.right <= baseB.height * 0.9f &&
+                            nextB.height <= baseB.height * 0.82f &&
+                            nextB.bottom < baseB.bottom - baseB.height * 0.16f &&
+                            nextTxt.all { it.isLetterOrDigit() }
+                        if (isTrailingSuper) lastCoveredIdx++ else break
+                    }
+                    radicalCloseByOpenIdx[i] = lastCoveredIdx
+                    consumedVinculumBars.add(matchingBar)
+                    structures.add("Square root vinculum")
+                    warnings.add(
+                        OcrWarning(
+                            code = OcrWarningCode.RADICAL_VINCULUM_RECONSTRUCTED,
+                            message = "Reconstructed square root scope √(...) from detected overbar — please confirm.",
+                            severity = OcrWarningSeverity.INFO
+                        )
+                    )
+                }
+            }
+        }
+
         val sb = StringBuilder()
-        var baselineBox = sorted.first().box
+        var baselineBox: OcrBox? = null
         var inSuperscript = false
         var inSubscript = false
         val scriptBuffer = StringBuilder()
+        val pendingRadicalCloses = mutableListOf<Int>()
 
         fun flushScript() {
             if (scriptBuffer.isEmpty()) return
@@ -222,7 +287,7 @@ class MathOcrPostProcessor(
                 warnings.add(
                     OcrWarning(
                         code = OcrWarningCode.SUBSCRIPT_DETECTED,
-                        message = "Detected subscript '_$content'. Note: Phase 2 algebra solves standard variables like x without subscripts.",
+                        message = "Detected subscript '_$content'. Note: Algebra solves standard variables like x without subscripts.",
                         severity = OcrWarningSeverity.CAUTION
                     )
                 )
@@ -232,22 +297,69 @@ class MathOcrPostProcessor(
             inSubscript = false
         }
 
-        sb.append(sorted.first().text)
+        fun closeRadicalsEndingAt(idx: Int) {
+            while (pendingRadicalCloses.isNotEmpty() && pendingRadicalCloses.last() == idx) {
+                flushScript()
+                sb.append(')')
+                pendingRadicalCloses.removeAt(pendingRadicalCloses.lastIndex)
+            }
+        }
 
-        for (i in 1 until sorted.size) {
+        for (i in sorted.indices) {
             val unit = sorted[i]
-            val prevUnit = sorted[i - 1]
             val text = unit.text
             val box = unit.box
+
+            // Handle radical hook paired with a detected vinculum overbar -> open `√(`
+            val radicalCloseIdx = radicalCloseByOpenIdx[i]
+            if (radicalCloseIdx != null) {
+                flushScript()
+                if (i > 0) {
+                    val prevUnit = sorted[i - 1]
+                    val gap = box.left - prevUnit.box.right
+                    val refH = (baselineBox?.height ?: lineH).coerceAtLeast(1f)
+                    if (unit.elementIndex != prevUnit.elementIndex && gap > refH * 0.25f &&
+                        sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '('
+                    ) {
+                        sb.append(' ')
+                    }
+                }
+                sb.append("√(")
+                pendingRadicalCloses.add(radicalCloseIdx)
+                // Reset baseline so the first token inside √(...) establishes the radicand baseline cleanly
+                baselineBox = null
+                continue
+            }
+
+            if (i == 0 || baselineBox == null) {
+                if (i > 0 && sb.isNotEmpty() && sb.last() !in setOf(' ', '(')) {
+                    val prevUnit = sorted[i - 1]
+                    val gap = box.left - prevUnit.box.right
+                    if (unit.elementIndex != prevUnit.elementIndex && gap > lineH * 0.25f &&
+                        prevUnit.text !in RADICAL_HOOK_TOKENS
+                    ) {
+                        sb.append(' ')
+                    }
+                }
+                sb.append(text)
+                if (isNormalBaselineCandidate(text, box, lineH)) {
+                    baselineBox = box
+                }
+                closeRadicalsEndingAt(i)
+                continue
+            }
+
+            val prevUnit = sorted[i - 1]
             val prevText = prevUnit.text
             val prevBox = prevUnit.box
+            val curBase = baselineBox
 
-            val baseH = baselineBox.height.coerceAtLeast(1f)
-            val isSmaller = box.height <= baseH * 0.80f
-            val isRaised = box.centerY < baselineBox.centerY - baseH * 0.22f &&
-                box.bottom < baselineBox.bottom - baseH * 0.14f
-            val isLowered = box.centerY > baselineBox.centerY + baseH * 0.22f &&
-                box.top > baselineBox.top + baseH * 0.14f
+            val baseH = curBase.height.coerceAtLeast(1f)
+            val isSmaller = box.height <= baseH * 0.82f
+            val isRaised = box.centerY < curBase.centerY - baseH * 0.18f &&
+                box.bottom < curBase.bottom - baseH * 0.16f
+            val isLowered = box.centerY > curBase.centerY + baseH * 0.20f &&
+                box.top > curBase.top + baseH * 0.14f
             val horizontalGap = box.left - prevBox.right
             val isAdjacent = horizontalGap <= baseH * 1.4f
             val canAttachScript = prevText.lastOrNull()?.let { it.isLetterOrDigit() || it == ')' } == true
@@ -267,18 +379,66 @@ class MathOcrPostProcessor(
                 // Preserve intentional space ONLY across distinct OCR elements, never splitting
                 // multi-digit numbers or tokens grouped inside the same OCR element (e.g., "15").
                 val crossesElement = unit.elementIndex != prevUnit.elementIndex
-                if (crossesElement && horizontalGap > baseH * 0.30f && sb.isNotEmpty() && sb.last() != ' ') {
+                if (crossesElement && horizontalGap > baseH * 0.30f &&
+                    sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '('
+                ) {
                     sb.append(' ')
                 }
                 sb.append(text)
-                // Advance baseline on normal-sized tokens (avoid shifting baseline on dots/dashes)
-                if (box.height >= baseH * 0.55f) {
+                // Advance baseline only on normal-sized non-operator glyphs so thin dashes ('−')
+                // or tall radicals ('√') never distort subsequent superscript height ratios.
+                if (isNormalBaselineCandidate(text, box, baseH) && box.height >= baseH * 0.55f) {
                     baselineBox = box
                 }
             }
+            closeRadicalsEndingAt(i)
         }
         flushScript()
+        while (pendingRadicalCloses.isNotEmpty()) {
+            sb.append(')')
+            pendingRadicalCloses.removeAt(pendingRadicalCloses.lastIndex)
+        }
         return sb.toString().trim()
+    }
+
+    private fun isNormalBaselineCandidate(text: String, box: OcrBox, referenceH: Float): Boolean {
+        if (text.isBlank()) return false
+        if (text in setOf("-", "−", "–", "—", ".", ",", "√", "V", "v")) {
+            // Allow 'V'/'v' as baseline only if it isn't abnormally tall; never use thin dashes/dots
+            return text in setOf("V", "v") && box.height <= referenceH * 1.25f
+        }
+        return box.height >= referenceH * 0.35f
+    }
+
+    private fun isLikelyOfflineParseable(expression: String): Boolean {
+        val cleaned = expression.trim().replace(Regex("""\s*=\s*\??$"""), "").trim()
+        if (cleaned.isEmpty()) return false
+        val phase2Ok = try {
+            parser.parseDetailed(MathProblemRequest(rawInput = cleaned))
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (phase2Ok) return true
+        // Also recognize valid Phase 6 & Phase 7 offline calculus/trig/log/stats/matrix/system/inequality commands
+        val lower = cleaned.lowercase()
+        return lower.startsWith("d/d") ||
+            lower.startsWith("d^2/d") ||
+            lower.startsWith("differentiate(") ||
+            lower.startsWith("derivative(") ||
+            lower.startsWith("integrate(") ||
+            lower.startsWith("limit(") ||
+            lower.startsWith("lim(") ||
+            lower.startsWith("sin(") ||
+            lower.startsWith("cos(") ||
+            lower.startsWith("tan(") ||
+            lower.startsWith("log") ||
+            lower.startsWith("ln(") ||
+            cleaned.contains("<=") ||
+            cleaned.contains(">=") ||
+            cleaned.contains("<") ||
+            cleaned.contains(">") ||
+            cleaned.contains(";")
     }
 
     private fun reconstructStackedFractions(
@@ -554,6 +714,7 @@ class MathOcrPostProcessor(
         private val AMBIGUOUS_ONE_REGEX = Regex("""(?<=[\d+\-*/=().,\s]|^)[lI](?=[\d.,])|(?<=\d)[lI](?=[\d+\-*/=().,\s]|$)""")
         private val AMBIGUOUS_ZERO_REGEX = Regex("""(?<=[\d+\-*/=().,\s]|^)[Oo](?=[\d.])|(?<=\d)[Oo](?=[\d+\-*/=().,\s]|$)""")
         private val AMBIGUOUS_X_MULTIPLY_REGEX = Regex("""(\d+(?:\.\d+)?)\s*[xX]\s*(\d+(?:\.\d+)?)""")
-        private val SUSPECTED_RADICAL_REGEX = Regex("""(?<![a-zA-Z])[Vv]\s*(\([^)]+\)|\d+(?:\.\d+)?)""")
+        private val RADICAL_HOOK_TOKENS = setOf("√", "V", "v", "✓")
+        private val SUSPECTED_RADICAL_REGEX = Regex("""(?<![a-zA-Z])[Vv]\s*(\([^)]+\)|\d+(?:\.\d+)?(?:\^\d+)?)""")
     }
 }

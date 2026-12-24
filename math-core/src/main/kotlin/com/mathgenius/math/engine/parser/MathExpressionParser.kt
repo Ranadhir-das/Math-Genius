@@ -105,13 +105,15 @@ class MathExpressionParser(
 
     /**
      * Allows unambiguous implicit multiplication:
-     * - `3x`, `2(x+3)`, `(x+1)(x+2)`, `x(x+1)`, `2sqrt(25)`, `2x^2`
+     * - `3x`, `2(x+3)`, `(x+1)(x+2)`, `(2+3)4`, `x(x+1)`, `2sqrt(25)`, `2x^2`
      * Rejects ambiguous/invalid juxtaposed numbers (`2 3`) as a syntax error.
      */
     private fun canStartImplicitMultiplication(left: MathExpr, next: MathToken): Boolean {
-        val validNext = next.type == TokenType.LPAREN || next.type == TokenType.IDENTIFIER
-        if (!validNext) return false
-        return left !is MathExpr.EquationNode
+        if (left is MathExpr.EquationNode) return false
+        if (next.type == TokenType.LPAREN || next.type == TokenType.IDENTIFIER) return true
+        // Allow `(2+3)4` or `sqrt(9)2` where previous token was ')', while still rejecting `2 3`
+        val prevWasRparen = cursor > 0 && tokens[cursor - 1].type == TokenType.RPAREN
+        return prevWasRparen && next.type == TokenType.NUMBER
     }
 
     private fun parseUnary(): MathExpr {
